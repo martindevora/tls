@@ -1,7 +1,7 @@
 from __future__ import division, print_function
 import numpy
 
-from transitleastsquares import DefaultTransitTemplateGenerator
+from foldedleastsquares import DefaultTransitTemplateGenerator
 
 if __name__ == "__main__":
     print("Starting test: period_grid...", end="")

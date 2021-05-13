@@ -2,7 +2,7 @@ from __future__ import division, print_function
 import numpy
 from os import path
 from . import tls_constants
-from transitleastsquares.helpers import running_median, transit_mask
+from .helpers import running_median, transit_mask
 
 
 def FAP(SDE):

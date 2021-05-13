@@ -2,8 +2,8 @@ from __future__ import division, print_function
 import numpy
 import scipy
 import scipy.signal
-from transitleastsquares import transitleastsquares
-from transitleastsquares.template_generator.default_transit_template_generator import DefaultTransitTemplateGenerator
+from foldedleastsquares import transitleastsquares
+from foldedleastsquares.template_generator.default_transit_template_generator import DefaultTransitTemplateGenerator
 
 
 def loadfile(filename):

@@ -19,16 +19,16 @@ except:
     long_description = ' '
 
     
-setup(name='transitleastsquares',
+setup(name='foldedleastsquares',
     version=TLS_VERSIONING,
-    description='An optimized transit-fitting algorithm to search for periodic transits of small planets',
+    description='An optimized transit-fitting algorithm to search for periodic features in light curves',
     long_description=long_description,
     long_description_content_type='text/markdown',
     url='https://github.com/hippke/tls',
-    author='Michael Hippke',
-    author_email='michael@hippke.org',
+    author='Martín Dévora Pajares',
+    author_email='martin.devora.pajares@gmail.com',
     license='MIT',
-    packages=['transitleastsquares'],
+    packages=['foldedleastsquares'],
     include_package_data=True,
     package_data={'': ['*.csv', '*.cfg']},
     entry_points = {'console_scripts': ['transitleastsquares=transitleastsquares.command_line:main'],},
@@ -38,7 +38,7 @@ setup(name='transitleastsquares',
         'numpy',
         'numba',
         'tqdm',
-        'batman-package',
+        'vatman-package',
         'argparse',
         'configparser'
         ]
