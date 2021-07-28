@@ -101,7 +101,8 @@ class TailedTransitTemplateGenerator(DefaultTransitTemplateGenerator):
         results = super().calculate_results(no_transits_were_fit, chi2, chi2red, chi2_min, chi2red_min, test_statistic_periods,
                           test_statistic_depths, transitleastsquares, lc_arr, best_row, period_grid, durations,
                           duration, maxwidth_in_samples)
-        results.pop('rp_rs')
+        #TODO what to do with rp_rs?
+        #results.pop('rp_rs')
         return results
 
     def __reference_comet_transit(self, t, flux, per):
