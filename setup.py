@@ -1,11 +1,12 @@
+import setuptools
 from setuptools import setup
 from os import path
 
 # Pull TLS version from single source of truth file
 try:  # Python 2
-    execfile(path.join("transitleastsquares", 'version.py'))
+    execfile(path.join("foldedleastsquares", 'version.py'))
 except:  # Python 3
-    exec(open(path.join("transitleastsquares", 'version.py')).read())
+    exec(open(path.join("foldedleastsquares", 'version.py')).read())
 
 
 # If Python3: Add "README.md" to setup. 
@@ -28,7 +29,7 @@ setup(name='foldedleastsquares',
     author='Martín Dévora Pajares',
     author_email='martin.devora.pajares@gmail.com',
     license='MIT',
-    packages=['foldedleastsquares'],
+    packages=setuptools.find_packages(),
     include_package_data=True,
     package_data={'': ['*.csv', '*.cfg']},
     entry_points = {'console_scripts': ['transitleastsquares=transitleastsquares.command_line:main'],},

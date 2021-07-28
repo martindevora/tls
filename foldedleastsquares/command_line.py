@@ -3,6 +3,7 @@ from . import transitleastsquares
 from . import tls_constants as tls_constants
 import numpy
 import os
+import sys
 from configparser import ConfigParser
 
 try:
