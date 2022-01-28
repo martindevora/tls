@@ -110,7 +110,7 @@ def spectra(chi2, oversampling_factor):
     power_raw = power_raw * scale
 
     # Detrended SDE, named "power"
-    kernel = oversampling_factor * tls_constants.SDE_MEDIAN_KERNEL_SIZE
+    kernel = int(oversampling_factor * tls_constants.SDE_MEDIAN_KERNEL_SIZE)
     if kernel % 2 == 0:
         kernel = kernel + 1
     if len(power_raw) > 2 * kernel:
