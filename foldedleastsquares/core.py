@@ -2,7 +2,6 @@ from __future__ import division, print_function
 import numpy
 import numba
 from . import tls_constants
-from .grid import T14
 from .helpers import running_mean
 
 
@@ -46,30 +45,22 @@ def lowest_residuals_in_this_duration(
     summed_residual_in_rows = datapoints
     best_row = 0
     best_depth = 0
-    mean = [1 - mean_value if mean_value <= 1 else mean_value - 1 for mean_value in mean]
+    mean = 1 - mean
     xth_point = 1  # How many cadences the template shifts forward in each step
     if T0_fit_margin > 0 and duration > T0_fit_margin:
-        T0_fit_margin = 1 / T0_fit_margin
-        xth_point = int(duration / T0_fit_margin)
+        xth_point = int(duration * T0_fit_margin)
         if xth_point < 1:
             xth_point = 1
 
     for i in range(len(mean)):
         if (mean[i] > transit_depth_min) and (i % xth_point == 0):
-            data = patched_data_arr[i : i + duration]
-            dy = inverse_squared_patched_dy_arr[i : i + duration]
+            data = patched_data_arr[i: i + duration]
+            dy = inverse_squared_patched_dy_arr[i: i + duration]
             target_depth = mean[i] * overshoot
-            scale = tls_constants.SIGNAL_DEPTH / target_depth
-            reverse_scale = 1 / scale  # speed: one division now, many mults later
+            reverse_scale = 1 * target_depth / tls_constants.SIGNAL_DEPTH  # speed: one division now, many mults later
 
             # Scale model and calculate residuals
-            intransit_residual = 0
-            for j in range(len(signal)):
-                sigi = 1 - signal[j] if signal[j] <= 1 else signal[j] - 1
-                sigi = sigi * reverse_scale
-                sig_diff = 1 - sigi if signal[j] <= 1 else 1 + sigi
-                intransit_residual += ((data[j] - sig_diff) ** 2) * dy[j]
-            current_stat = intransit_residual + ootr[i] - summed_edge_effect_correction
+            current_stat = numpy.sum((data - (1 - ((1 - signal) * reverse_scale))) ** 2 * dy) + ootr[i] - summed_edge_effect_correction
             if current_stat < summed_residual_in_rows:
                 summed_residual_in_rows = current_stat
                 best_row = chosen_transit_row
