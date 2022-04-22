@@ -39,7 +39,7 @@ setup(name='foldedleastsquares',
         'numpy',
         'numba',
         'tqdm',
-        'vatman-package',
+        'batman-package',
         'argparse',
         'configparser'
         ]
