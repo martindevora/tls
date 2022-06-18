@@ -193,5 +193,5 @@ class transitleastsquares(object):
         return transit_template_generator.calculate_results(no_transits_were_fit, chi2, chi2red, chi2_min,
                                                             chi2red_min, test_statistic_periods, test_statistic_depths,
                                                             self, lc_arr, best_row, periods,
-                                                            durations, duration, maxwidth_in_samples)
+                                                            durations, duration, maxwidth_in_samples, len(self.y))
 
