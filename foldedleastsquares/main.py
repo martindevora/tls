@@ -177,7 +177,7 @@ class transitleastsquares(object):
         duration = lc_cache_overview["duration"][best_row]
         maxwidth_in_samples = int(numpy.max(durations) * numpy.size(self.t))
 
-        if max(test_statistic_residuals) == min(test_statistic_residuals):
+        if max(test_statistic_residuals) == min(test_statistic_residuals) and len(test_statistic_residuals) > 1:
             no_transits_were_fit = True
             warnings.warn('No transit were fit. Try smaller "transit_depth_min"')
         else:
