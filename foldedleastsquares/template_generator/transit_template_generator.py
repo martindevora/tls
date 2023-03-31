@@ -328,5 +328,5 @@ class TransitTemplateGenerator(ABC):
             lc_cache_overview["overshoot"][row] = 1 / (2 - overshoot)
             row += +1
 
-        lc_arr = numpy.array(lc_arr)
+        lc_arr = numpy.array(lc_arr, dtype=object)
         return lc_cache_overview, lc_arr

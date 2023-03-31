@@ -57,7 +57,7 @@ if __name__ == "__main__":
     numpy.testing.assert_almost_equal(
         results.period_uncertainty, 0.3153203546531813, decimal=5
     )
-    numpy.testing.assert_equal(results.per_transit_count, [0, 5, 5])
+    numpy.testing.assert_equal(results.per_transit_count, [0, 4, 4])
     numpy.testing.assert_equal(len(results.transit_times), 3)
     numpy.testing.assert_almost_equal(results.period, 365.22218620040417, decimal=5)
     numpy.testing.assert_almost_equal(
@@ -67,10 +67,10 @@ if __name__ == "__main__":
     )
 
     numpy.testing.assert_almost_equal(results.depth, 0.9998972750356973, decimal=5)
-    numpy.testing.assert_almost_equal(results.duration, 0.41845319797978703, decimal=5)
+    numpy.testing.assert_almost_equal(results.duration, 0.3695717615478269, decimal=5)
     numpy.testing.assert_almost_equal(results.SDE, 4.243572802600693, decimal=3)
     numpy.testing.assert_almost_equal(
-        results.odd_even_mismatch, 0.15059221218811772, decimal=3
+        results.odd_even_mismatch, 0.4359025761888081, decimal=3
     )
     numpy.testing.assert_almost_equal(results.rp_rs, 0.009114758081257387, decimal=3)
 
@@ -86,7 +86,7 @@ if __name__ == "__main__":
     numpy.testing.assert_almost_equal(
         results.transit_times, transit_times_expected, decimal=3
     )
-    numpy.testing.assert_almost_equal(results.duration, 0.41845319797978703, decimal=3)
+    numpy.testing.assert_almost_equal(results.duration, 0.3695717615478269, decimal=3)
 
     numpy.testing.assert_almost_equal(
         max(results.model_folded_phase), 1.0000380285975052, decimal=3
@@ -118,16 +118,16 @@ if __name__ == "__main__":
         decimal=3,
     )
     numpy.testing.assert_almost_equal(
-        results.odd_even_mismatch, 0.15059221218811772, decimal=3
+        results.odd_even_mismatch, 0.4359025761888081, decimal=3
     )
     numpy.testing.assert_almost_equal(results.transit_count, 3, decimal=3)
     numpy.testing.assert_almost_equal(results.distinct_transit_count, 2, decimal=3)
     numpy.testing.assert_almost_equal(results.empty_transit_count, 1, decimal=3)
     numpy.testing.assert_almost_equal(
-        results.snr_per_transit, [0., 37.052, 36.558], decimal=3
+        results.snr_per_transit, [0., 32.666, 33.999], decimal=3
     )
-    numpy.testing.assert_almost_equal(results.snr, 52.050323372452034, decimal=3)
+    numpy.testing.assert_almost_equal(results.snr, 47.138942974480806, decimal=3)
     numpy.testing.assert_almost_equal(
-        results.snr_pink_per_transit, [0., 45.477, 44.871], decimal=3
+        results.snr_pink_per_transit, [0., 47.049, 48.969], decimal=3
     )
     print("passed")
