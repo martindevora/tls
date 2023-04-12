@@ -49,4 +49,16 @@ if __name__ == "__main__":
         oversampling_factor=3,
     )
     numpy.testing.assert_equal(len(periods), 4308558)
+
+    periods = default_transit_template_generator.period_grid(
+        R_star=1,  # R_sun
+        M_star=1,  # M_sun
+        time_span=20,  # days
+        period_min=0.5,
+        period_max=999,
+        oversampling_factor=3,
+    )
+    numpy.testing.assert_almost_equal(max(periods), 10)
+    numpy.testing.assert_almost_equal(min(periods), 0.500, 3)
+    numpy.testing.assert_equal(len(periods), 1895)
     print("passed")
