@@ -114,6 +114,7 @@ class TransitTemplateGenerator(ABC):
         P_min = 1 / f_max / tls_constants.SECONDS_PER_DAY
         if 0 < period_min < P_min:
             warnings.warn("You selected a `period_min` shorter than the Roche Limit period of " + str(numpy.round(P_min, 2)))
+            f_max = 1.0 / (period_min * tls_constants.SECONDS_PER_DAY)
         # optimal frequency sampling, Equations (5), (6), (7)
         A = (
                 (2 * pi) ** (2.0 / 3)
