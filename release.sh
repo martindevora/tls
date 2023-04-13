@@ -30,7 +30,7 @@ else
   echo "Failed tests"
 fi
 set +e
-rm -R lcbuilder-reqs
+rm -R tls-reqs
 rm dist* -r
 rm -r .tox
 rm -r .pytest_cache
