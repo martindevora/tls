@@ -36,8 +36,8 @@ setup(name='foldedleastsquares',
     install_requires=[
         'astropy<3;python_version<"3"',  # astropy 3 doesn't install in Python 2, but is req for astroquery
         'astroquery>=0.3.9',  # earlier has bug for "from astroquery.mast import Catalogs"
-        'numpy',
-        'numba',
+        'numpy==1.23.5',
+        'numba==0.56.4',
         'tqdm',
         'batman-package',
         'argparse',
