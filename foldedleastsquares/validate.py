@@ -3,6 +3,7 @@ import numpy
 import warnings
 import multiprocessing
 
+from gpu import GPU_TPB
 from .template_generator.transit_template_generator import TransitTemplateGenerator
 from .helpers import cleaned_array, impact_to_inclination
 from . import tls_constants
@@ -57,6 +58,11 @@ def validate_args(self, kwargs):
             warnings.warn(text)
 
     """Validate **kwargs and set to defaults where missing"""
+    self.use_gpu = kwargs.get("use_gpu", False)
+    if self.use_gpu:
+        global GPU_TPB
+        GPU_TPB = kwargs.get("gpu_threads_per_block", 32)
+    self.show_progress_bar = kwargs.get("use_gpu", False)
     self.show_progress_bar = kwargs.get("show_progress_bar", True)
     self.transit_depth_min = kwargs.get(
         "transit_depth_min", tls_constants.TRANSIT_DEPTH_MIN
