@@ -403,6 +403,12 @@ def sum_value(array, value):
         array[x, y] = array[x, y] + value
 
 @cuda.jit
+def multiply_by_value(array, value):
+    x, y = cuda.grid(2)
+    if x < array.shape[0] and y < array.shape[1]:
+        array[x, y] = array[x, y] * value
+
+@cuda.jit
 def multiply_by_position(array1, array2, array3):
     x, y = cuda.grid(2)
     if x < array1.shape[0] and y < array1.shape[1]:
@@ -414,14 +420,11 @@ def gpu_residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_
                   periods_durations_in_samples, fullsum, folded_running_means, overshoots,
                   lc_arr, lc_arr_pow, residuals_data):
     x, z, y = cuda.grid(3)
-    best_residuals = cuda.shared.array((MAX_DURATION), dtype=numba.float32)
     if x < patched_flux.shape[0] and y < periods_durations_in_samples.shape[1]:
         duration_in_samples = periods_durations_in_samples[x][y]
         if duration_in_samples > 0 and z >= duration_in_samples and z < patched_flux.shape[1] - duration_in_samples:
             mean = 1 - ((folded_running_means[x, z + duration_in_samples] -
                     folded_running_means[x, z]) / float(duration_in_samples))
-            this_residual = DATA_LEN
-            this_depth = 0
             xth_point = 1  # How many cadences the template shifts forward in each step
             if duration_in_samples > T0_FIT_MARGIN:
                 xth_point = int(duration_in_samples * T0_FIT_MARGIN)
@@ -436,7 +439,6 @@ def gpu_residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_
                                 - folded_patched_flux_deviation_corrected[x, z])
                 avg_inverse_squared_patched_folded_dy = (inverse_squared_patched_folded_dy[x, duration_limit] # subtracting residuals from oot
                                 - inverse_squared_patched_folded_dy[x, z]) / duration_in_samples
-
                 # window_stat = sum((pf + lc_arr * dep) ** 2) = sum(pf ** 2 + lcarr ** 2 * dep ** 2 + 2 * pf * lcarr * dep) =
                 # sum(pf ** 2) + sum(lcarr ** 2 * dep ** 2) + sum(2 * pdf * lcarr * dep) =
                 # sum(pf ** 2) + sum(lcarr ** 2 * dep ** 2) + 2 * dept * sum(pdf * lcarr)
@@ -454,7 +456,6 @@ def gpu_residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_
                 #                   (lc_arr[y][index_width - z] * target_depth) ** 2 + \
                 #                   2 * patched_flux[x, index_width] * lc_arr[y][index_width - z] * target_depth
                 # current_stat = current_stat + window_stat * avg_inverse_squared_patched_folded_dy
-
                 stat1 = 0
                 for index_width in range(z, duration_limit):
                     stat1 = stat1 + patched_flux[x, index_width] * lc_arr[y, index_width - z]
@@ -463,7 +464,6 @@ def gpu_residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_
                     lc_arr_pow[y, duration_in_samples - 1] * target_depth_pow +
                     2 * target_depth * stat1
                 )
-
                 if current_stat < cuda.atomic.min(residuals_data, (x, 0), current_stat):
                     residuals_data[x, 0] = current_stat
                     residuals_data[x, 1] = y
