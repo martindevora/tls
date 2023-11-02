@@ -129,24 +129,9 @@ def search_period(
     # we patch the beginning again to the end of the data
     patched_data = numpy.append(flux, flux[:maxwidth_in_samples])
 
-    if use_gpu:
-        regular = numpy.zeros(len(flux))
-        patched = numpy.zeros(len(patched_data))
-        flux_sum = numpy.zeros(1)
-        patched_data_sum = numpy.zeros(1)
-        regular_device = cuda.device_array_like(regular)
-        patched_device = cuda.device_array_like(patched)
-        blockspergrid = (flux.size + (GPU_TPB - 1)) // GPU_TPB
-        gpu_edge_value[blockspergrid, GPU_TPB](cuda.to_device(flux), cuda.to_device(1 / (dy ** 2)),
-                                               regular_device, flux_sum)
-        blockspergrid = (patched_data.size + (GPU_TPB - 1)) // GPU_TPB
-        gpu_edge_value[blockspergrid, GPU_TPB](cuda.to_device(patched_data), cuda.to_device(inverse_squared_patched_dy),
-                                               patched_device, patched_data_sum)
-        this_edge_effect_correction = patched_data_sum - flux_sum
-    else:
-        this_edge_effect_correction = edge_effect_correction(
-            flux, patched_data, dy, inverse_squared_patched_dy
-        )
+    this_edge_effect_correction = edge_effect_correction(
+        flux, patched_data, dy, inverse_squared_patched_dy
+    )
 
     # Set "best of" counters to max, in order to find smaller residuals
     smallest_residuals_in_period = float("inf")
