@@ -311,13 +311,15 @@ def gpu_edge_effect_correction(folded_flux, folded_dy, folded_patched_flux_devia
             folded_patched_flux[x][y] = folded_flux[x][y]
             patched_folded_dy[x][y] = folded_dy[x][y]
             folded_inverse_squared_patched_folded_dy[x][y] = 1 / folded_dy[x][y] ** 2
-            folded_patched_flux_deviation_corrected[x][y] = (1 - folded_flux[x][y]) ** 2 * folded_dy[x][y]
+            folded_patched_flux_deviation_corrected[x][y] = (1 - folded_flux[x][y]) ** 2 * \
+                                                            folded_inverse_squared_patched_folded_dy[x][y]
         else:
+            #numpy.sum(((1 - patched_data) ** 2) * inverse_squared_patched_dy)
             folded_patched_flux[x][y] = folded_flux[x][y - folded_flux.shape[1]]
             patched_folded_dy[x][y] = folded_dy[x][y - folded_flux.shape[1]]
-            folded_inverse_squared_patched_folded_dy[x][y] = 1 / folded_dy[x][y - folded_flux.shape[1]] ** 2
-            folded_patched_flux_deviation_corrected[x][y] = (1 - folded_flux[x][y - folded_flux.shape[1]]) ** 2 * \
-                                                            folded_dy[x][y - folded_flux.shape[1]]
+            folded_inverse_squared_patched_folded_dy[x][y] = 1 / patched_folded_dy[x][y] ** 2
+            folded_patched_flux_deviation_corrected[x][y] = (1 - folded_patched_flux[x][y]) ** 2 * \
+                                                            folded_inverse_squared_patched_folded_dy[x][y]
             cuda.atomic.add(edge_effect, x, ((1 - (folded_patched_flux[x][y])) ** 2) * folded_inverse_squared_patched_folded_dy[x][y])
         #folded_patched_zero_flux[x][y] = folded_patched_flux[x][y] - 1
 
@@ -424,7 +426,7 @@ def gpu_residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_
         duration_in_samples = periods_durations_in_samples[x][y]
         if duration_in_samples > 0 and z >= duration_in_samples and z < patched_flux.shape[1] - duration_in_samples:
             mean = 1 - ((folded_running_means[x, z + duration_in_samples] -
-                    folded_running_means[x, z]) / float(duration_in_samples))
+                    folded_running_means[x, z]) / float32(duration_in_samples))
             xth_point = 1  # How many cadences the template shifts forward in each step
             if duration_in_samples > T0_FIT_MARGIN:
                 xth_point = int(duration_in_samples * T0_FIT_MARGIN)
@@ -434,9 +436,9 @@ def gpu_residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_
                 target_depth = mean * overshoots[y]
                 target_depth_pow = target_depth * target_depth
                 duration_limit = z + duration_in_samples
-                current_stat = fullsum[x] - \
+                current_stat = float32(fullsum[x] - \
                                (folded_patched_flux_deviation_corrected[x, duration_limit] # subtracting residuals from oot
-                                - folded_patched_flux_deviation_corrected[x, z])
+                                - folded_patched_flux_deviation_corrected[x, z]))
                 avg_inverse_squared_patched_folded_dy = (inverse_squared_patched_folded_dy[x, duration_limit] # subtracting residuals from oot
                                 - inverse_squared_patched_folded_dy[x, z]) / duration_in_samples
                 # window_stat = sum((pf + lc_arr * dep) ** 2) = sum(pf ** 2 + lcarr ** 2 * dep ** 2 + 2 * pf * lcarr * dep) =
@@ -456,7 +458,7 @@ def gpu_residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_
                 #                   (lc_arr[y][index_width - z] * target_depth) ** 2 + \
                 #                   2 * patched_flux[x, index_width] * lc_arr[y][index_width - z] * target_depth
                 # current_stat = current_stat + window_stat * avg_inverse_squared_patched_folded_dy
-                stat1 = 0
+                stat1 = float32(0)
                 for index_width in range(z, duration_limit):
                     stat1 = stat1 + patched_flux[x, index_width] * lc_arr[y, index_width - z]
                 current_stat = current_stat + avg_inverse_squared_patched_folded_dy * (
