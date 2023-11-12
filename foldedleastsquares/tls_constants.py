@@ -116,6 +116,7 @@ MINIMUM_PERIOD_GRID_SIZE = 100
 
 # Warn the user if unknown **kwargs are given as parameters
 VALID_PARAMETERS = [
+    "use_gpu",
     "R_star",
     "R_star_min",
     "R_star_max",
