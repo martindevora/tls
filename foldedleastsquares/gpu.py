@@ -250,7 +250,32 @@ def periods_durations_in_samples(periods, durations_in_samples, R_s_max, M_s_max
                                  original_flux_len, time_span, periods_durations_in_samples):
     x, y = cuda.grid(2)
     if x < periods.shape[0] and y < durations_in_samples.shape[0]:
-        p = x * SECONDS_PER_DAY # seconds per day
+        period_days = periods[x]
+        p = periods[x] * SECONDS_PER_DAY # seconds per day
+        R_s_max = R_s_max * R_sun  # radius of the Sun [m]
+        M_s_max = M_s_max * M_sun  # mass of the Sun [kg]
+        R_s_min = R_s_min * R_sun  # radius of the Sun [m]
+        M_s_min = M_s_min * M_sun  # mass of the Sun [kg]
+        T14max = (R_s_max + 2 * R_jup) * ((4 * p) / (pi * G * M_s_max)) ** (1 / 3)
+        duration_max = T14max / p
+        if duration_max > upper_limit:
+            duration_max = upper_limit
+        T14min = R_s_min * ((4 * p) / (pi * G * M_s_min)) ** (1 / 3)
+        duration_min = T14min / p
+        if duration_min > upper_limit:
+            duration_min = upper_limit
+        no_of_transits_naive = time_span / period_days
+        duration_max = int(math.ceil(duration_max * original_flux_len * ((no_of_transits_naive + 1) / no_of_transits_naive)))
+        duration_min = int(math.floor(duration_min * original_flux_len))
+        if durations_in_samples[y] >= duration_min and durations_in_samples[y] <= duration_max:
+            periods_durations_in_samples[x, y] = int(durations_in_samples[y])
+
+def periods_durations_in_samples_sim(periods, durations_in_samples, R_s_max, M_s_max, R_s_min, M_s_min, upper_limit,
+                                 original_flux_len, time_span, periods_durations_in_samples, x, y):
+    #x, y = cuda.grid(2)
+    if x < periods.shape[0] and y < durations_in_samples.shape[0]:
+        period_days = periods[x]
+        p = period_days * SECONDS_PER_DAY # seconds per day
         R_s_max = R_s_max * R_sun  # radius of the Sun [m]
         M_s_max = M_s_max * M_sun  # mass of the Sun [kg]
         R_s_min = R_s_min * R_sun  # radius of the Sun [m]
@@ -260,22 +285,24 @@ def periods_durations_in_samples(periods, durations_in_samples, R_s_max, M_s_max
         duration_max = T14max / p
         if duration_max > upper_limit:
             duration_max = upper_limit
-        duration_max = duration_max * original_flux_len * ((time_span / p + 1) / (time_span / p))
         duration_min = T14min / p
         if duration_min > upper_limit:
             duration_min = upper_limit
-        duration_min = duration_min * original_flux_len
+        no_of_transits_naive = time_span / period_days
+        duration_max = int(math.ceil(duration_max * original_flux_len * ((no_of_transits_naive + 1) / no_of_transits_naive)))
+        duration_min = int(math.floor(duration_min * original_flux_len))
         if durations_in_samples[y] >= duration_min and durations_in_samples[y] <= duration_max:
             periods_durations_in_samples[x, y] = int(durations_in_samples[y])
 
 @cuda.jit
-def gpu_foldfast(periods, time, time_folded):
+def foldfast(periods, time, time_folded):
     x, y = cuda.grid(2)
-    if x < len(periods) and y < len(time_folded[x]):
+    if x < time_folded.shape[0] and y < time_folded.shape[1]:
         time_folded[x][y] = time[y] / periods[x] - math.floor(time[y] / periods[x])
-    #cuda.syncthreads()
-    # if x == 0:
-    #     result[period_index] = sort(time_folded[period_index])
+
+def foldfast_sim(periods, time, time_folded, x, y):
+    if x < time_folded.shape[0] and y < time_folded.shape[1]:
+        time_folded[x][y] = time[y] / periods[x] - math.floor(time[y] / periods[x])
 
 @cuda.reduce
 def gpu_sum_reduce(a, b):
@@ -302,10 +329,31 @@ def gpu_edge_effect_correction_old(folded_flux, folded_dy, folded_patched_flux_d
         #folded_patched_zero_flux[x][y] = folded_patched_flux[x][y] - 1
 
 @cuda.jit
-def gpu_edge_effect_correction(folded_flux, folded_dy, folded_patched_flux_deviation_corrected,
+def gpu_edge_effect_correction(folded_flux, folded_dy, oot_residuals,
                                folded_inverse_squared_patched_folded_dy,
                                folded_patched_flux, patched_folded_dy, edge_effect):
     x, y = cuda.grid(2)
+    if x < folded_patched_flux.shape[0] and y < folded_patched_flux.shape[1]:
+        if y < folded_flux.shape[1]:
+            folded_patched_flux[x][y] = folded_flux[x][y]
+            patched_folded_dy[x][y] = folded_dy[x][y]
+            folded_inverse_squared_patched_folded_dy[x][y] = 1 / folded_dy[x][y] ** 2
+            oot_residuals[x][y] = (1 - folded_flux[x][y]) ** 2 * \
+                                  folded_inverse_squared_patched_folded_dy[x][y]
+        else:
+            #numpy.sum(((1 - patched_data) ** 2) * inverse_squared_patched_dy)
+            folded_patched_flux[x][y] = folded_flux[x][y - folded_flux.shape[1]]
+            patched_folded_dy[x][y] = folded_dy[x][y - folded_flux.shape[1]]
+            folded_inverse_squared_patched_folded_dy[x][y] = 1 / patched_folded_dy[x][y] ** 2
+            oot_residuals[x][y] = (1 - folded_patched_flux[x][y]) ** 2 * \
+                                  folded_inverse_squared_patched_folded_dy[x][y]
+            cuda.atomic.add(edge_effect, x, oot_residuals[x][y])
+        #folded_patched_zero_flux[x][y] = folded_patched_flux[x][y] - 1
+
+def gpu_edge_effect_correction_sim(folded_flux, folded_dy, folded_patched_flux_deviation_corrected,
+                               folded_inverse_squared_patched_folded_dy,
+                               folded_patched_flux, patched_folded_dy, edge_effect, x, y):
+    #x, y = cuda.grid(2)
     if x < folded_patched_flux.shape[0]:
         if y < folded_flux.shape[1]:
             folded_patched_flux[x][y] = folded_flux[x][y]
@@ -320,89 +368,19 @@ def gpu_edge_effect_correction(folded_flux, folded_dy, folded_patched_flux_devia
             folded_inverse_squared_patched_folded_dy[x][y] = 1 / patched_folded_dy[x][y] ** 2
             folded_patched_flux_deviation_corrected[x][y] = (1 - folded_patched_flux[x][y]) ** 2 * \
                                                             folded_inverse_squared_patched_folded_dy[x][y]
-            cuda.atomic.add(edge_effect, x, ((1 - (folded_patched_flux[x][y])) ** 2) * folded_inverse_squared_patched_folded_dy[x][y])
-        #folded_patched_zero_flux[x][y] = folded_patched_flux[x][y] - 1
+            edge_effect[x] = ((1 - (folded_patched_flux[x][y])) ** 2) * folded_inverse_squared_patched_folded_dy[x][y]
 
 @cuda.jit
-def gpu_residuals_original(patched_flux, folded_patched_flux_deviation_corrected,
-                  inverse_squared_patched_folded_dy,
-                  periods_durations_in_samples, fullsum, folded_running_means, overshoots,
-                  lc_arr, edge_effect, residuals_data):
-    x, z, y = cuda.grid(3)
-    best_residuals = cuda.shared.array((MAX_DURATION), dtype=numba.float32)
-    if x < patched_flux.shape[0] and y < periods_durations_in_samples.shape[1]:
-        duration_in_samples = periods_durations_in_samples[x][y]
-        if duration_in_samples > 0 and z >= duration_in_samples and z < patched_flux.shape[1] - duration_in_samples:
-            mean = 1 - ((folded_running_means[x, z + duration_in_samples] -
-                    folded_running_means[x, z]) / float(duration_in_samples))
-            this_residual = DATA_LEN
-            this_depth = 0
-            xth_point = 1  # How many cadences the template shifts forward in each step
-            if duration_in_samples > T0_FIT_MARGIN:
-                xth_point = int(duration_in_samples * T0_FIT_MARGIN)
-                if xth_point < 1:
-                    xth_point = 1
-            if mean > TRANSIT_DEPTH_MIN and z % xth_point == 0:
-                target_depth = mean * overshoots[y]
-                rescale = target_depth / SIGNAL_DEPTH
-                #current_stat = fullsum[x]
-                current_stat = fullsum[x] - edge_effect[x]
-                for index_width in range(z, z + duration_in_samples):
-                    # current_stat = current_stat + (patched_flux[x, index_width] + \
-                    #                (lc_arr[y][index_width - z] * target_depth)) ** 2 \
-                    #                * inverse_squared_patched_folded_dy[x, index_width] \
-                    #                - folded_patched_flux_deviation_corrected[x, index_width] # subtracting residuals from oot
-                    current_stat = current_stat + (patched_flux[x, index_width] - \
-                                   (1 - (1 - lc_arr[y][index_width - z]) * rescale)) ** 2 \
-                                   * inverse_squared_patched_folded_dy[x, index_width] \
-                                   - folded_patched_flux_deviation_corrected[x, index_width] # subtracting residuals from oot
-                if current_stat < cuda.atomic.min(residuals_data, (x, 0), current_stat):
-                    residuals_data[x, 0] = current_stat
-                    residuals_data[x, 1] = y
-                    residuals_data[x, 2] = 1 - target_depth
-
-@cuda.jit
-def gpu_residuals_old(patched_flux, folded_patched_flux_deviation_corrected,
-                  inverse_squared_patched_folded_dy,
-                  periods_durations_in_samples, fullsum, folded_running_means, overshoots,
-                  lc_arr, residuals_data):
-    x, z, y = cuda.grid(3)
-    best_residuals = cuda.shared.array((MAX_DURATION), dtype=numba.float32)
-    if x < patched_flux.shape[0] and y < periods_durations_in_samples.shape[1]:
-        duration_in_samples = periods_durations_in_samples[x][y]
-        if duration_in_samples > 0 and z >= duration_in_samples and z < patched_flux.shape[1] - duration_in_samples:
-            mean = 1 - ((folded_running_means[x, z + duration_in_samples] -
-                    folded_running_means[x, z]) / float(duration_in_samples))
-            this_residual = DATA_LEN
-            this_depth = 0
-            xth_point = 1  # How many cadences the template shifts forward in each step
-            if duration_in_samples > T0_FIT_MARGIN:
-                xth_point = int(duration_in_samples * T0_FIT_MARGIN)
-                if xth_point < 1:
-                    xth_point = 1
-            if mean > TRANSIT_DEPTH_MIN and z % xth_point == 0:
-                target_depth = mean * overshoots[y]
-                duration_limit = z + duration_in_samples
-                current_stat = fullsum[x] - \
-                               (folded_patched_flux_deviation_corrected[x, duration_limit] # subtracting residuals from oot
-                                - folded_patched_flux_deviation_corrected[x, z])
-                avg_inverse_squared_patched_folded_dy = (inverse_squared_patched_folded_dy[x, duration_limit] # subtracting residuals from oot
-                                - inverse_squared_patched_folded_dy[x, z]) / duration_in_samples
-                window_stat = 0
-                for index_width in range(z, duration_limit):
-                    window_stat = window_stat + \
-                                   (patched_flux[x, index_width] + (lc_arr[y][index_width - z] * target_depth)) ** 2
-                current_stat = current_stat + window_stat * avg_inverse_squared_patched_folded_dy
-                if current_stat < cuda.atomic.min(residuals_data, (x, 0), current_stat):
-                    residuals_data[x, 0] = current_stat
-                    residuals_data[x, 1] = y
-                    residuals_data[x, 2] = 1 - target_depth
-
-@cuda.jit
-def sum_value(array, value):
+def sum_value_to_array(array, value):
     x, y = cuda.grid(2)
     if x < array.shape[0] and y < array.shape[1]:
         array[x, y] = array[x, y] + value
+
+@cuda.jit
+def subtract_array_to_value(value, array):
+    x, y = cuda.grid(2)
+    if x < array.shape[0] and y < array.shape[1]:
+        array[x, y] = value - array[x, y]
 
 @cuda.jit
 def multiply_by_value(array, value):
@@ -411,10 +389,115 @@ def multiply_by_value(array, value):
         array[x, y] = array[x, y] * value
 
 @cuda.jit
-def multiply_by_position(array1, array2, array3):
+def multiply_by_itself_position(array1, array3):
     x, y = cuda.grid(2)
     if x < array1.shape[0] and y < array1.shape[1]:
-        array3[x, y] = array1[x, y] * array2[x, y]
+        if array1[x, y] < 0:
+            array3[x, y] = - array1[x, y] * array1[x, y]
+        else:
+            array3[x, y] = array1[x, y] * array1[x, y]
+
+
+
+@cuda.jit
+def gpu_residuals_cauchy(patched_flux, patched_flux_pow_cumsum, per_point_residuals_cumsum,
+                         inverse_squared_patched_folded_dy_cumsum,
+                         periods_durations_in_samples, per_point_residuals_sum, folded_running_means, overshoots,
+                         lc_arr, lc_arr_pow, residuals_data):
+    x, z, y = cuda.grid(3)
+    if x < patched_flux.shape[0] and y < periods_durations_in_samples.shape[1]:
+        duration_in_samples = periods_durations_in_samples[x][y]
+        if duration_in_samples > 0 and 0 < z < patched_flux.shape[1] - duration_in_samples - 1:
+            cumsum_left_index = z - 1
+            cumsum_right_index = cumsum_left_index + duration_in_samples
+            mean = 1 - ((folded_running_means[x, cumsum_right_index] -
+                    folded_running_means[x, cumsum_left_index]) / duration_in_samples)
+            xth_point = int(duration_in_samples * T0_FIT_MARGIN)
+            if xth_point < 1:
+                xth_point = 1
+            if mean > TRANSIT_DEPTH_MIN and z % xth_point == 0:
+                target_depth = mean * overshoots[y]
+                patched_flux_pow_sum = (patched_flux_pow_cumsum[x, cumsum_right_index] - patched_flux_pow_cumsum[x, cumsum_left_index])
+                avg_inverse_squared_patched_folded_dy = (inverse_squared_patched_folded_dy_cumsum[x, cumsum_right_index]
+                                                         - inverse_squared_patched_folded_dy_cumsum[x, cumsum_left_index]) / duration_in_samples
+                # fullsum = numpy.sum(((1 - data) ** 2) * inverse_squared_patched_dy)
+                # mean = 1 - mean
+                # target_depth = mean[i] * overshoot
+                # reverse_scale = 1 * target_depth / tls_constants.SIGNAL_DEPTH
+                # current_stat = current_stat + ((patched_data - (1 - ((1 - lc_arr) * reverse_scale))) ** 2 * inverse_squared_patched_dy_arr) + ...
+                # current_stat = current_stat + ootr[i] - summed_edge_effect_correction
+                current_stat = float32(
+                    per_point_residuals_sum[x] -
+                    (per_point_residuals_cumsum[x, cumsum_right_index] - per_point_residuals_cumsum[x, cumsum_left_index])
+                    # + avg_inverse_squared_patched_folded_dy * # adding intransit residuals
+                    #     (patched_flux_pow_sum +
+                    #      target_depth * (1 + 2 * (patched_flux_pow_sum * lc_arr_pow[y, duration_in_samples -1]) ** (1/2))
+                    #     )
+                    + avg_inverse_squared_patched_folded_dy *  # adding intransit residuals
+                    (patched_flux_pow_sum +
+                     target_depth * ((lc_arr_pow[y, duration_in_samples - 1] * target_depth) +
+                                     2 * ((patched_flux_pow_sum * lc_arr_pow[y, duration_in_samples - 1]) ** (1 / 2)))
+                     )
+                )
+                # print(x, y, z, duration_in_samples, cumsum_left_index, cumsum_right_index, mean, per_point_residuals_sum[x],
+                #       (per_point_residuals_cumsum[x, cumsum_right_index] - per_point_residuals_cumsum[x, cumsum_left_index]),
+                #       avg_inverse_squared_patched_folded_dy *  # adding intransit residuals
+                #       (patched_flux_pow_sum +
+                #        target_depth * ((lc_arr_pow[y, duration_in_samples - 1] * target_depth) +
+                #                        2 * ((patched_flux_pow_sum * lc_arr[y, duration_in_samples - 1]) ** (1 / 2)))
+                #        ), current_stat)
+                if current_stat < cuda.atomic.min(residuals_data, (x, 0), current_stat):
+                    residuals_data[x, 0] = current_stat
+                    residuals_data[x, 1] = y
+                    residuals_data[x, 2] = 1 - target_depth
+
+def gpu_residuals_cauchy_sim(patched_flux, patched_flux_pow, folded_patched_flux_deviation_corrected,
+                  inverse_squared_patched_folded_dy,
+                  periods_durations_in_samples, fullsum, folded_running_means, overshoots,
+                  lc_arr, lc_arr_pow, residuals_data, x, y, z):
+    #x, z, y = cuda.grid(3)
+    if x < patched_flux.shape[0] and y < periods_durations_in_samples.shape[1]:
+        duration_in_samples = periods_durations_in_samples[x][y]
+        if duration_in_samples > 0 and 0 < z < patched_flux.shape[1] - duration_in_samples - 1:
+            duration_limit = z + duration_in_samples
+            mean = float32(1 - ((folded_running_means[x, duration_limit] -
+                    folded_running_means[x, z]) / float32(duration_in_samples)))
+            xth_point = int(duration_in_samples * T0_FIT_MARGIN)
+            if xth_point < 1:
+                xth_point = 1
+            if mean > TRANSIT_DEPTH_MIN and z % xth_point == 0:
+                target_depth = mean * overshoots[y]
+                patched_flux_pow_sum = (patched_flux_pow[x, duration_limit - 1] - patched_flux_pow[x, z - 1])
+                avg_inverse_squared_patched_folded_dy = (inverse_squared_patched_folded_dy[x, duration_limit]
+                                                         - inverse_squared_patched_folded_dy[x, z]) / duration_in_samples
+                # (patched_data - 1 + (1 - lc_arr) * rev_sc) ** 2 * inverse_sq_dy
+                # (patched_data_norm ** 2 + ((1 - lc_arr) * rev_sc) ** 2 + 2 * patched_data_norm * (1 - lc_arr) * rev_sc) * inverse_sq_dy # assume avg invs sq dy
+                # #patched_data_norm ** 2 out of the equation
+                # ((1 - lc_arr) * rev_sc) ** 2 + 2 * patched_data_norm * (1 - lc_arr) * rev_sc
+                # # (1 - lc_arr) * rev_sc becomes lc_arr_norm = (1 - lc_arr) / SIGNAL_DEPTH
+                # (lc_arr_norm * target_depth) ** 2 + 2 * patched_data_norm * lc_arr_norm * target_depth
+                # target_depth * ((lc_arr_norm_pw * target_depth) + 2 * patched_data_norm * lc_arr_norm)
+
+                # target_depth * ((lc_pow ** 2 * target_depth) + 2 * patched_data_norm * lc_arr_norm)
+                # cauchy inequality
+                # 2 * target_depth_pow * sqrt(sum(patched_data_norm ** 2) * sum(lc_arr_norm** 2)  )
+                current_stat = float32(
+                    fullsum[x] -
+                    (folded_patched_flux_deviation_corrected[x, duration_limit] # subtracting residuals from oot
+                     - folded_patched_flux_deviation_corrected[x, z])
+                    # + avg_inverse_squared_patched_folded_dy * # adding intransit residuals
+                    #     (patched_flux_pow_sum +
+                    #      target_depth * (1 + 2 * (patched_flux_pow_sum * lc_arr_pow[y, duration_in_samples -1]) ** (1/2))
+                    #     )
+                    + avg_inverse_squared_patched_folded_dy * (
+                            patched_flux_pow_sum +
+                            lc_arr_pow[y, duration_in_samples - 1] * target_depth * target_depth +
+                            2 * target_depth * (patched_flux_pow_sum * lc_arr_pow[y, duration_in_samples - 1]) ** (1/2))
+                )
+                if current_stat < residuals_data[x, 0]:
+                    residuals_data[x, 0] = current_stat
+                    residuals_data[x, 1] = y
+                    residuals_data[x, 2] = 1 - target_depth
 
 @cuda.jit
 def gpu_residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_corrected,
@@ -424,23 +507,28 @@ def gpu_residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_
     x, z, y = cuda.grid(3)
     if x < patched_flux.shape[0] and y < periods_durations_in_samples.shape[1]:
         duration_in_samples = periods_durations_in_samples[x][y]
-        if duration_in_samples > 0 and z >= duration_in_samples and z < patched_flux.shape[1] - duration_in_samples:
-            mean = 1 - ((folded_running_means[x, z + duration_in_samples] -
-                    folded_running_means[x, z]) / float32(duration_in_samples))
-            xth_point = 1  # How many cadences the template shifts forward in each step
-            if duration_in_samples > T0_FIT_MARGIN:
-                xth_point = int(duration_in_samples * T0_FIT_MARGIN)
-                if xth_point < 1:
-                    xth_point = 1
+        if duration_in_samples > 0 and z > 0 and z < patched_flux.shape[1] - duration_in_samples:
+            cumsum_left_index = z - 1
+            cumsum_right_index = cumsum_left_index + duration_in_samples
+            mean = 1 - ((folded_running_means[x, cumsum_right_index] -
+                         folded_running_means[x, cumsum_left_index]) / float32(duration_in_samples))
+            # xth_point = 1  # How many cadences the template shifts forward in each step
+            # if duration_in_samples > T0_FIT_MARGIN:
+            xth_point = int(duration_in_samples * T0_FIT_MARGIN)
+            if xth_point < 1:
+                xth_point = 1
             if mean > TRANSIT_DEPTH_MIN and z % xth_point == 0:
                 target_depth = mean * overshoots[y]
                 target_depth_pow = target_depth * target_depth
                 duration_limit = z + duration_in_samples
                 current_stat = float32(fullsum[x] - \
-                               (folded_patched_flux_deviation_corrected[x, duration_limit] # subtracting residuals from oot
-                                - folded_patched_flux_deviation_corrected[x, z]))
-                avg_inverse_squared_patched_folded_dy = (inverse_squared_patched_folded_dy[x, duration_limit] # subtracting residuals from oot
-                                - inverse_squared_patched_folded_dy[x, z]) / duration_in_samples
+                                       (folded_patched_flux_deviation_corrected[
+                                            x, cumsum_right_index]  # subtracting residuals from oot
+                                        - folded_patched_flux_deviation_corrected[x, cumsum_left_index]))
+                avg_inverse_squared_patched_folded_dy = (inverse_squared_patched_folded_dy[
+                                                             x, duration_limit]  # subtracting residuals from oot
+                                                         - inverse_squared_patched_folded_dy[
+                                                             x, z]) / duration_in_samples
                 # window_stat = sum((pf + lc_arr * dep) ** 2) = sum(pf ** 2 + lcarr ** 2 * dep ** 2 + 2 * pf * lcarr * dep) =
                 # sum(pf ** 2) + sum(lcarr ** 2 * dep ** 2) + sum(2 * pdf * lcarr * dep) =
                 # sum(pf ** 2) + sum(lcarr ** 2 * dep ** 2) + 2 * dept * sum(pdf * lcarr)
@@ -462,129 +550,11 @@ def gpu_residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_
                 for index_width in range(z, duration_limit):
                     stat1 = stat1 + patched_flux[x, index_width] * lc_arr[y, index_width - z]
                 current_stat = current_stat + avg_inverse_squared_patched_folded_dy * (
-                    (patched_flux_pow[x, duration_limit - 1] - patched_flux_pow[x, z - 1]) +
-                    lc_arr_pow[y, duration_in_samples - 1] * target_depth_pow +
-                    2 * target_depth * stat1
+                        (patched_flux_pow[x, duration_limit - 1] - patched_flux_pow[x, z - 1]) +
+                        lc_arr_pow[y, duration_in_samples - 1] * target_depth_pow +
+                        2 * target_depth * stat1
                 )
                 if current_stat < cuda.atomic.min(residuals_data, (x, 0), current_stat):
                     residuals_data[x, 0] = current_stat
                     residuals_data[x, 1] = y
                     residuals_data[x, 2] = 1 - target_depth
-
-@cuda.jit
-def gpu_running_means_and_oot_residuals_exp(duration_index, patched_flux, folded_patched_flux_deviation_corrected,
-                                            periods_durations_in_samples, fullsum, chi2, running_means):
-    x, y, z = cuda.grid(3)
-    if x < patched_flux.shape[0]:
-        duration_in_samples = periods_durations_in_samples[x][duration_index]
-        if z < duration_in_samples and duration_in_samples > 0:
-            index_width = y + z - duration_in_samples // 2
-            if index_width >= 0 and index_width < patched_flux.shape[1]:
-                cuda.atomic.add(running_means, (duration_index, x, y), patched_flux[x, index_width])
-                cuda.atomic.add(chi2, (duration_index, x, y), fullsum[x] - folded_patched_flux_deviation_corrected[x, index_width])
-                    # running_means[x, duration_index, z] = running_means[x, duration_index, z] + patched_flux[x, index_width]
-                    # chi2[x, duration_index, z] = fullsum[x] - folded_patched_flux_deviation_corrected[x, index_width]
-                # cuda.syncthreads()
-                # if duration_cache_index == 0:
-                #     running_means[x, duration_index, z] = running_means[x, duration_index, z] / duration_in_samples
-
-@cuda.jit
-def gpu_running_means_division(patched_flux, periods_durations_in_samples, running_means):
-    x, y, z = cuda.grid(3)
-    if x < patched_flux.shape[0] and y < periods_durations_in_samples.shape[1]:
-        duration_in_samples = periods_durations_in_samples[x][y]
-        if duration_in_samples > 0:
-            running_means[x, y, z] = running_means[x, y, z] / duration_in_samples
-
-
-@cuda.jit
-def gpu_period_duration_residuals(transit_widths_in_samples, overshoots, lc_arr, periods_durations_in_samples,
-                                  edge_effect_correction, folded_patched_flux, inverse_patched_squared_dy,
-                                  running_means, oot_residuals, residuals_data):
-    x, y, z = cuda.grid(3)
-    if x < folded_patched_flux.shape[0] and y < periods_durations_in_samples.shape[1] and z < folded_patched_flux.shape[1]:
-        tx = cuda.threadIdx.x
-        ty = cuda.threadIdx.y
-        bw = cuda.blockDim.x
-        bh = cuda.blockDim.y
-        best_residual = DATA_LEN
-        duration_in_samples = periods_durations_in_samples[x][y]
-        if duration_in_samples > 0:
-            chosen_transit_row = 0
-            while transit_widths_in_samples[chosen_transit_row] != duration_in_samples:
-                chosen_transit_row += 1
-            this_residual = DATA_LEN
-            this_row = 0
-            this_depth = 0
-            mean = 1 - running_means[x][y][z]
-            xth_point = 1  # How many cadences the template shifts forward in each step
-            if T0_FIT_MARGIN > 0 and duration_in_samples > T0_FIT_MARGIN:
-                xth_point = int(duration_in_samples * T0_FIT_MARGIN)
-                if xth_point < 1:
-                    xth_point = 1
-            if (mean > TRANSIT_DEPTH_MIN) and (z % xth_point == 0):
-                target_depth = mean * overshoots[chosen_transit_row]
-                reverse_scale = 1 * target_depth / 0.5  # speed: one division now, many mults later
-                # Scale model and calculate residuals
-                current_stat = 0
-                left_boundary = z
-                right_boundary = z + duration_in_samples
-                for index_width in range(left_boundary, right_boundary):
-                    if index_width >= 0 and index_width < folded_patched_flux.shape[1]:
-                        lc_arr_index = index_width - left_boundary + (lc_arr[chosen_transit_row].shape[0] + duration_in_samples) // 2
-                        if lc_arr[chosen_transit_row][lc_arr_index] != 1:
-                            lc_arr_index = lc_arr_index + 1
-                        current_stat = current_stat + folded_patched_flux[x][index_width] - \
-                                  ((1 - ((1 - lc_arr[chosen_transit_row][lc_arr_index]) * reverse_scale)) ** 2
-                                   * inverse_patched_squared_dy[x][index_width])
-                current_stat = current_stat + oot_residuals[x][y][z] - edge_effect_correction[x]
-                if current_stat < this_residual:
-                    this_residual = current_stat
-                    this_row = chosen_transit_row
-                    this_depth = 1 - target_depth
-            if this_residual < best_residual:
-                best_residual = this_residual
-                residuals_data[x][0] = this_residual
-                residuals_data[x][1] = this_row
-                residuals_data[x][2] = this_depth
-
-@cuda.jit
-def gpu_period_duration_residuals_exp(duration_index, duration_in_samples, transit_widths_in_samples, overshoots, lc_arr, periods_durations_in_samples,
-                                  edge_effect_correction, folded_patched_flux, inverse_patched_squared_dy,
-                                  running_means, oot_residuals, residuals_per_duration):
-    x, y, z = cuda.grid(3)
-    duration_in_samples = periods_durations_in_samples[x][duration_index]
-    if x < folded_patched_flux.shape[0] and y < folded_patched_flux.shape[1] and z < duration_in_samples:
-        best_residual = DATA_LEN
-        if duration_in_samples > 0:
-            chosen_transit_row = 0
-            while transit_widths_in_samples[chosen_transit_row] != duration_in_samples:
-                chosen_transit_row += 1
-            this_residual = DATA_LEN
-            this_row = 0
-            this_depth = 0
-            mean = 1 - running_means[x][y][z]
-            xth_point = 1  # How many cadences the template shifts forward in each step
-            if T0_FIT_MARGIN > 0 and duration_in_samples > T0_FIT_MARGIN:
-                xth_point = int(duration_in_samples * T0_FIT_MARGIN)
-                if xth_point < 1:
-                    xth_point = 1
-            if (mean > TRANSIT_DEPTH_MIN) and (z % xth_point == 0):
-                target_depth = mean * overshoots[chosen_transit_row]
-                reverse_scale = 1 * target_depth / 0.5  # speed: one division now, many mults later
-                # Scale model and calculate residuals
-                residuals_per_duration = numpy.full((periods, patched_data_len, duration), dtype=numpy.float32)
-                index_width = y + z
-                if index_width >= 0 and index_width < folded_patched_flux.shape[1]:
-                    lc_arr_index = index_width - left_boundary + (lc_arr[chosen_transit_row].shape[0] + duration_in_samples) // 2
-                    if lc_arr[chosen_transit_row][lc_arr_index] != 1:
-                        lc_arr_index = lc_arr_index + 1
-                    cuda.atomic.add(residuals_per_duration, (x, y, z, 0), folded_patched_flux[x][index_width] - \
-                              ((1 - ((1 - lc_arr[chosen_transit_row][lc_arr_index]) * reverse_scale)) ** 2
-                               * inverse_patched_squared_dy[x][index_width]))
-                if z == 0:
-                    residuals_per_duration[x, y, z, 0] = residuals_per_duration[x, y, z] + oot_residuals[x][y][z] - edge_effect_correction[x]
-                    if residuals_per_duration < this_residual:
-                        this_residual = residuals_per_duration[0]
-                        this_row = chosen_transit_row
-                        this_depth = 1 - target_depth
