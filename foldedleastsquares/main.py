@@ -14,7 +14,7 @@ import gpu
 from foldedleastsquares.core import foldfast
 from tqdm import tqdm
 
-from gpu import gpu_foldfast, GPU_TPB, gpu_edge_effect_correction, sum_value, multiply_by_position
+from gpu import foldfast, GPU_TPB, gpu_edge_effect_correction, sum_value_to_array, multiply_by_itself_position
 from times import Times
 # TLS parts
 from .template_generator.tailed_transit_template_generator import TailedTransitTemplateGenerator
@@ -112,7 +112,7 @@ class transitleastsquares(object):
             pbar = tqdm(total=numpy.size(periods), smoothing=0.3, bar_format=bar_format)
 
         if tls_constants.PERIODS_SEARCH_ORDER == "ascending":
-            periods = reversed(periods)
+            periods = numpy.flip(periods)
         elif tls_constants.PERIODS_SEARCH_ORDER == "descending":
             pass  # it already is
         elif tls_constants.PERIODS_SEARCH_ORDER == "shuffled":
@@ -178,8 +178,7 @@ class transitleastsquares(object):
         else:
             times = Times()
             times.begin_time("init")
-            periods_f32 = periods.astype('float32')
-            periods_f32 = numpy.sort(periods_f32)
+            periods_f32 = numpy.array(periods).astype('float32')
             periods_len = len(periods_f32)
             gpu.change_periods_len(periods_f32)
             original_flux_len = len(self.y)
@@ -194,23 +193,35 @@ class transitleastsquares(object):
                 standardized_lc_arr[index][0:len(signal)] = (1 - lc_arr[index]) / tls_constants.SIGNAL_DEPTH
             standardized_lc_arr = cupy.asarray(standardized_lc_arr)
             standardized_lc_arr_pow = cupy.array(standardized_lc_arr)
+            standardized_lc_arr_pow_signed = cupy.array(standardized_lc_arr)
             blockspergrid = ((periods_len + GPU_TPB) // GPU_TPB, (len(durations_in_samples) + GPU_TPB) // GPU_TPB)
-            multiply_by_position[blockspergrid, (GPU_TPB, GPU_TPB)]\
-                (standardized_lc_arr, standardized_lc_arr, standardized_lc_arr_pow)
+            gpu.multiply_by_itself_position[blockspergrid, (GPU_TPB, GPU_TPB)] \
+                (standardized_lc_arr, standardized_lc_arr_pow)
+            gpu.multiply_by_itself_position_keep_sign[blockspergrid, (GPU_TPB, GPU_TPB)] \
+                (standardized_lc_arr, standardized_lc_arr_pow_signed)
             cuda.synchronize()
             standardized_lc_arr_pow = cupy.cumsum(standardized_lc_arr_pow, axis=1)
+            standardized_lc_arr_pow_signed = cupy.cumsum(standardized_lc_arr_pow_signed, axis=1)
             cuda.synchronize()
             periods_durations_in_samples = cuda.to_device(numpy.zeros((periods_len, len(durations_in_samples)), dtype=numpy.int32))
-            time_periods_durations = time.time()
             gpu.periods_durations_in_samples[blockspergrid, (GPU_TPB, GPU_TPB)](cuda.to_device(periods_f32),
                                                                                 cuda.to_device(durations_in_samples),
-                                                            self.R_star_max, self.M_star_max, self.R_star_min,
-                                                            self.R_star_min,
-                                                            tls_constants.FRACTIONAL_TRANSIT_DURATION_MAX,
-                                                            original_flux_len,
-                                                            time_span, periods_durations_in_samples)
+                                                                                self.R_star_max, self.M_star_max,
+                                                                                self.R_star_min,
+                                                                                self.M_star_min,
+                                                                                tls_constants.FRACTIONAL_TRANSIT_DURATION_MAX,
+                                                                                original_flux_len,
+                                                                                time_span, periods_durations_in_samples)
+            # dur_samp_host = periods_durations_in_samples.copy_to_host()
+            # for x, period in enumerate(periods_f32):
+            #     for y, duration in enumerate(dur_samp_host[x]):
+            #         gpu.periods_durations_in_samples_sim(periods_f32, durations_in_samples,
+            #                                                         self.R_star_max, self.M_star_max, self.R_star_min,
+            #                                                         self.M_star_min,
+            #                                                         tls_constants.FRACTIONAL_TRANSIT_DURATION_MAX,
+            #                                                         original_flux_len,
+            #                                                         time_span, dur_samp_host, x, y)
             cuda.synchronize()
-            time_periods_durations = time.time() - time_periods_durations
             overshoots = cuda.to_device(lc_cache_overview["overshoot"].astype('float32'))
             gpu.change_data_len(original_flux_len)
             patched_data_len = gpu.get_data_len() + max_duration_in_samples
@@ -220,12 +231,12 @@ class transitleastsquares(object):
             periods_f32 = cuda.to_device(periods_f32)
             partitions, mem_per_partition = gpu.gpu_compute_partitions_by_bytes(periods_len * 4, #periods_f32
                                                              original_flux_len * 4, #time_f32
-                                                             periods_len * original_flux_len * 4, # time_folded
+                                                             periods_len * original_flux_len * 4 * 3, # time_folded
                                                              periods_len * original_flux_len * 4, # flux_folded
                                                              periods_len * original_flux_len * 4, # flux_folded take_along_aixs
                                                              periods_len * original_flux_len * 4, # dy_folded
                                                              periods_len * original_flux_len * 4, # dy_folded take_along_aixs
-                                                             periods_len * original_flux_len * 4, # sort_indexes
+                                                             periods_len * original_flux_len * 8 * 3, # sort_indexes
                                                              periods_len * patched_data_len * 4, # folded_patched_flux
                                                              periods_len * patched_data_len * 4, # folded_patched_flux_pow
                                                              periods_len * patched_data_len * 4, # folded_patched_flux_pow cumsum
@@ -249,8 +260,9 @@ class transitleastsquares(object):
             gpu.change_periods_len(partition_periods_len)
             gpu.change_durations_len(len(durations_in_samples))
             # Variables declaration
-            residuals_data = numpy.full((periods_len, 3), patched_data_len, dtype=numpy.float32)
+            residuals_data = numpy.full((periods_len, 3), original_flux_len, dtype=numpy.float32)
             partition_residuals_data_gpu = cuda.device_array((partition_periods_len, 3), dtype=numpy.float32)
+            #zeros_patched_flux_prepend = cupy.asarray(numpy.zeros((partition_periods_len, 1), dtype=numpy.float32))
             partition_period_min = 0
             partitions = numpy.arange(0, partitions)
             times.end_time("init")
@@ -272,13 +284,15 @@ class transitleastsquares(object):
                 times.begin_time(f"foldfast_{partition}")
                 blockspergrid = ((gpu.get_periods_len() + GPU_TPB) // GPU_TPB,
                                  (gpu.get_data_len() + GPU_TPB) // GPU_TPB)
-                gpu_foldfast[blockspergrid, (GPU_TPB, GPU_TPB)]\
+                foldfast[blockspergrid, (GPU_TPB, GPU_TPB)]\
                     (periods_f32[partition_period_min:partition_period_max], time_f32, time_folded)
                 cuda.synchronize()
                 cupy_memory_pool.free_all_blocks()
                 times.end_time(f"foldfast_{partition}")
                 times.begin_time(f"argsort_{partition}")
                 sort_indexes = cupy.argsort(time_folded, axis=1)
+                #1979 - 7013, 457 MB
+                # (7013 - 1979) / (time_folded.shape[0] * time_folded.shape[1] * 4 / 1024 / 1024)  = 11
                 cupy_memory_pool.free_all_blocks()
                 times.end_time(f"argsort_{partition}")
                 # time_folded[0].copy_to_host() 5933 18300
@@ -297,7 +311,7 @@ class transitleastsquares(object):
                 folded_inverse_squared_patched_folded_dy = cupy.asarray(
                     numpy.zeros((partition_periods_len, gpu.get_patched_len()),
                                 dtype=numpy.float32))
-                folded_patched_flux_deviation_corrected = cupy.asarray(
+                folded_per_point_residuals = cupy.asarray(
                     numpy.zeros((partition_periods_len, gpu.get_patched_len()),
                                 dtype=numpy.float32))
                 folded_patched_flux = cupy.asarray(
@@ -306,11 +320,23 @@ class transitleastsquares(object):
                     numpy.zeros((partition_periods_len, gpu.get_patched_len()), dtype=numpy.float32))
                 edge_effect = cupy.asarray(numpy.zeros(partition_periods_len, dtype=numpy.float32))
                 partition_residuals_data_gpu.copy_to_device(
-                    numpy.full((partition_periods_len, 3), patched_data_len, dtype=numpy.float32))
+                    numpy.full((partition_periods_len, 3), original_flux_len, dtype=numpy.float32))
                 blockspergrid = ((gpu.get_periods_len() + GPU_TPB) // GPU_TPB,
                                  (gpu.get_patched_len() + GPU_TPB) // GPU_TPB)
+                # flux = flux_folded.get()
+                # dy = dy_folded.get()
+                # dev = folded_patched_flux_deviation_corrected.get()
+                # sq_dy = folded_inverse_squared_patched_folded_dy.get()
+                # patched_flux = folded_patched_flux.get()
+                # edge = edge_effect.get()
+                # for x, period in enumerate(periods_f32[partition_period_min:partition_period_max]):
+                #     for y in range(0, patched_data_len):
+                #         gpu.gpu_edge_effect_correction_sim(flux, dy, dev,
+                #              sq_dy,
+                #              patched_flux, folded_patched_dy,
+                #              edge, x, y)
                 gpu_edge_effect_correction[blockspergrid, (GPU_TPB, GPU_TPB)]\
-                    (flux_folded, dy_folded, folded_patched_flux_deviation_corrected,
+                    (flux_folded, dy_folded, folded_per_point_residuals,
                      folded_inverse_squared_patched_folded_dy,
                      folded_patched_flux, folded_patched_dy,
                      edge_effect)
@@ -322,8 +348,8 @@ class transitleastsquares(object):
                 cupy_memory_pool.free_all_blocks()
                 times.end_time(f"edge_effect_{partition}")
                 times.begin_time(f"full_residuals_{partition}")
-                full_residuals_sum = cupy.subtract(
-                    cupy.sum(folded_patched_flux_deviation_corrected, axis=1),
+                oot_sum = cupy.subtract(
+                    cupy.sum(folded_per_point_residuals, axis=1),
                     edge_effect
                 )
                 del edge_effect
@@ -331,37 +357,72 @@ class transitleastsquares(object):
                 times.end_time(f"full_residuals_{partition}")
                 times.begin_time(f"means_{partition}")
                 folded_running_means = cupy.cumsum(folded_patched_flux, axis=1)
+                #folded_running_means = cupy.cumsum(cupy.concatenate((zeros_patched_flux_prepend, folded_patched_flux), axis=1), axis=1)
                 cupy_memory_pool.free_all_blocks()
                 times.end_time(f"means_{partition}")
                 times.begin_time(f"sum_flux_{partition}")
-                sum_value[blockspergrid, (GPU_TPB, GPU_TPB)](folded_patched_flux, -1)
+                gpu.sum_value_to_array[blockspergrid, (GPU_TPB, GPU_TPB)](folded_patched_flux, -1)
                 times.end_time(f"sum_flux_{partition}")
                 times.begin_time(f"residuals_{partition}")
                 folded_patched_flux_pow = cupy.asarray(
                     numpy.zeros((partition_periods_len, gpu.get_patched_len()), dtype=numpy.float32))
-                multiply_by_position[blockspergrid, (GPU_TPB, GPU_TPB)]\
-                    (folded_patched_flux, folded_patched_flux, folded_patched_flux_pow)
+                folded_patched_flux_pow_signed = cupy.asarray(
+                    numpy.zeros((partition_periods_len, gpu.get_patched_len()), dtype=numpy.float32))
+                gpu.multiply_by_itself_position[blockspergrid, (GPU_TPB, GPU_TPB)]\
+                    (folded_patched_flux, folded_patched_flux_pow)
+                gpu.multiply_by_itself_position_keep_sign[blockspergrid, (GPU_TPB, GPU_TPB)]\
+                    (folded_patched_flux, folded_patched_flux_pow_signed)
                 cuda.synchronize()
                 cupy_memory_pool.free_all_blocks()
                 blockspergrid = ((gpu.get_periods_len() + GPU_TPB) // GPU_TPB,
                                  (gpu.get_patched_len() + GPU_TPB) // GPU_TPB,
                                  gpu.get_durations_len())
-                gpu.gpu_residuals[blockspergrid, (GPU_TPB, GPU_TPB, 1)]\
+                gpu.gpu_residuals_cauchy[blockspergrid, (GPU_TPB, GPU_TPB, 1)]\
                     (folded_patched_flux,
                      cupy.cumsum(folded_patched_flux_pow, axis=1),
-                     cupy.cumsum(folded_patched_flux_deviation_corrected, axis=1),
+                     cupy.cumsum(folded_patched_flux_pow_signed, axis=1),
+                     cupy.cumsum(folded_per_point_residuals, axis=1),
                      cupy.cumsum(folded_inverse_squared_patched_folded_dy, axis=1),
-                     periods_durations_in_samples, full_residuals_sum,
+                     periods_durations_in_samples[partition_period_min:partition_period_max], oot_sum,
                      folded_running_means, overshoots,
                      standardized_lc_arr,
                      standardized_lc_arr_pow,
+                     standardized_lc_arr_pow_signed,
                      partition_residuals_data_gpu)
+                # res_host = partition_residuals_data_gpu.copy_to_host()
+                # dur_samp_host = periods_durations_in_samples[partition_period_min:partition_period_max].copy_to_host()
+                # lc = standardized_lc_arr.get()
+                # lc_pow = standardized_lc_arr_pow.get()
+                # lc_pow_signed = standardized_lc_arr_pow_signed.get()
+                # running = folded_running_means.get()
+                # os = overshoots.copy_to_host()
+                # sum = oot_sum.get()
+                # inv_dy = cupy.cumsum(folded_inverse_squared_patched_folded_dy, axis=1).get()
+                # corr = cupy.cumsum(folded_per_point_residuals, axis=1).get()
+                # flux_pow = cupy.cumsum(folded_patched_flux_pow, axis=1).get()
+                # flux_pow_signed = cupy.cumsum(folded_patched_flux_pow_signed, axis=1).get()
+                # flux = folded_patched_flux.get()
+                # for x, period in enumerate(periods_f32[partition_period_min:partition_period_max]):
+                #     for y, duration in enumerate(dur_samp_host[x]):
+                #         if duration > 0:
+                #             for z in range(0, patched_data_len):
+                #                 gpu.gpu_residuals_cauchy_sim \
+                #                     (flux,
+                #                      flux_pow, flux_pow_signed,
+                #                      corr,
+                #                      inv_dy,
+                #                      dur_samp_host, sum,
+                #                      running, os,
+                #                      lc,
+                #                      lc_pow, lc_pow_signed,
+                #                      res_host, x, y, z)
                 cuda.synchronize()
                 del folded_patched_flux
                 del folded_patched_flux_pow
-                del folded_patched_flux_deviation_corrected
+                del folded_patched_flux_pow_signed
+                del folded_per_point_residuals
                 del folded_inverse_squared_patched_folded_dy
-                del full_residuals_sum
+                del oot_sum
                 del folded_running_means
                 times.end_time(f"residuals_{partition}")
                 times.begin_time(f"copy_{partition}")
