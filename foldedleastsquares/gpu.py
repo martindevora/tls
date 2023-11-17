@@ -389,7 +389,7 @@ def multiply_by_value(array, value):
         array[x, y] = array[x, y] * value
 
 @cuda.jit
-def multiply_by_itself_position(array1, array3):
+def multiply_by_itself_position_keep_sign(array1, array3):
     x, y = cuda.grid(2)
     if x < array1.shape[0] and y < array1.shape[1]:
         if array1[x, y] < 0:
@@ -397,13 +397,19 @@ def multiply_by_itself_position(array1, array3):
         else:
             array3[x, y] = array1[x, y] * array1[x, y]
 
+@cuda.jit
+def multiply_by_itself_position(array1, array3):
+    x, y = cuda.grid(2)
+    if x < array1.shape[0] and y < array1.shape[1]:
+        array3[x, y] = array1[x, y] * array1[x, y]
+
 
 
 @cuda.jit
-def gpu_residuals_cauchy(patched_flux, patched_flux_pow_cumsum, per_point_residuals_cumsum,
-                         inverse_squared_patched_folded_dy_cumsum,
-                         periods_durations_in_samples, per_point_residuals_sum, folded_running_means, overshoots,
-                         lc_arr, lc_arr_pow, residuals_data):
+def gpu_residuals_cauchy(patched_flux, patched_flux_pow, patched_flux_pow_signed, folded_patched_flux_deviation_corrected,
+                  inverse_squared_patched_folded_dy,
+                  periods_durations_in_samples, fullsum, folded_running_means, overshoots,
+                  lc_arr, lc_arr_pow, lc_arr_pow_signed, residuals_data):
     x, z, y = cuda.grid(3)
     if x < patched_flux.shape[0] and y < periods_durations_in_samples.shape[1]:
         duration_in_samples = periods_durations_in_samples[x][y]
@@ -417,59 +423,13 @@ def gpu_residuals_cauchy(patched_flux, patched_flux_pow_cumsum, per_point_residu
                 xth_point = 1
             if mean > TRANSIT_DEPTH_MIN and z % xth_point == 0:
                 target_depth = mean * overshoots[y]
-                patched_flux_pow_sum = (patched_flux_pow_cumsum[x, cumsum_right_index] - patched_flux_pow_cumsum[x, cumsum_left_index])
-                avg_inverse_squared_patched_folded_dy = (inverse_squared_patched_folded_dy_cumsum[x, cumsum_right_index]
-                                                         - inverse_squared_patched_folded_dy_cumsum[x, cumsum_left_index]) / duration_in_samples
-                # fullsum = numpy.sum(((1 - data) ** 2) * inverse_squared_patched_dy)
-                # mean = 1 - mean
-                # target_depth = mean[i] * overshoot
-                # reverse_scale = 1 * target_depth / tls_constants.SIGNAL_DEPTH
-                # current_stat = current_stat + ((patched_data - (1 - ((1 - lc_arr) * reverse_scale))) ** 2 * inverse_squared_patched_dy_arr) + ...
-                # current_stat = current_stat + ootr[i] - summed_edge_effect_correction
-                current_stat = float32(
-                    per_point_residuals_sum[x] -
-                    (per_point_residuals_cumsum[x, cumsum_right_index] - per_point_residuals_cumsum[x, cumsum_left_index])
-                    # + avg_inverse_squared_patched_folded_dy * # adding intransit residuals
-                    #     (patched_flux_pow_sum +
-                    #      target_depth * (1 + 2 * (patched_flux_pow_sum * lc_arr_pow[y, duration_in_samples -1]) ** (1/2))
-                    #     )
-                    + avg_inverse_squared_patched_folded_dy *  # adding intransit residuals
-                    (patched_flux_pow_sum +
-                     target_depth * ((lc_arr_pow[y, duration_in_samples - 1] * target_depth) +
-                                     2 * ((patched_flux_pow_sum * lc_arr_pow[y, duration_in_samples - 1]) ** (1 / 2)))
-                     )
-                )
-                # print(x, y, z, duration_in_samples, cumsum_left_index, cumsum_right_index, mean, per_point_residuals_sum[x],
-                #       (per_point_residuals_cumsum[x, cumsum_right_index] - per_point_residuals_cumsum[x, cumsum_left_index]),
-                #       avg_inverse_squared_patched_folded_dy *  # adding intransit residuals
-                #       (patched_flux_pow_sum +
-                #        target_depth * ((lc_arr_pow[y, duration_in_samples - 1] * target_depth) +
-                #                        2 * ((patched_flux_pow_sum * lc_arr[y, duration_in_samples - 1]) ** (1 / 2)))
-                #        ), current_stat)
-                if current_stat < cuda.atomic.min(residuals_data, (x, 0), current_stat):
-                    residuals_data[x, 0] = current_stat
-                    residuals_data[x, 1] = y
-                    residuals_data[x, 2] = 1 - target_depth
-
-def gpu_residuals_cauchy_sim(patched_flux, patched_flux_pow, folded_patched_flux_deviation_corrected,
-                  inverse_squared_patched_folded_dy,
-                  periods_durations_in_samples, fullsum, folded_running_means, overshoots,
-                  lc_arr, lc_arr_pow, residuals_data, x, y, z):
-    #x, z, y = cuda.grid(3)
-    if x < patched_flux.shape[0] and y < periods_durations_in_samples.shape[1]:
-        duration_in_samples = periods_durations_in_samples[x][y]
-        if duration_in_samples > 0 and 0 < z < patched_flux.shape[1] - duration_in_samples - 1:
-            duration_limit = z + duration_in_samples
-            mean = float32(1 - ((folded_running_means[x, duration_limit] -
-                    folded_running_means[x, z]) / float32(duration_in_samples)))
-            xth_point = int(duration_in_samples * T0_FIT_MARGIN)
-            if xth_point < 1:
-                xth_point = 1
-            if mean > TRANSIT_DEPTH_MIN and z % xth_point == 0:
-                target_depth = mean * overshoots[y]
-                patched_flux_pow_sum = (patched_flux_pow[x, duration_limit - 1] - patched_flux_pow[x, z - 1])
-                avg_inverse_squared_patched_folded_dy = (inverse_squared_patched_folded_dy[x, duration_limit]
-                                                         - inverse_squared_patched_folded_dy[x, z]) / duration_in_samples
+                patched_flux_pow_sum = (
+                            patched_flux_pow[x, cumsum_right_index] - patched_flux_pow[x, cumsum_left_index])
+                patched_flux_pow_signed_sum = (patched_flux_pow_signed[x, cumsum_right_index] - patched_flux_pow_signed[
+                    x, cumsum_left_index])
+                avg_inverse_squared_patched_folded_dy = (inverse_squared_patched_folded_dy[x, cumsum_right_index]
+                                                         - inverse_squared_patched_folded_dy[
+                                                             x, cumsum_left_index]) / duration_in_samples
                 # (patched_data - 1 + (1 - lc_arr) * rev_sc) ** 2 * inverse_sq_dy
                 # (patched_data_norm ** 2 + ((1 - lc_arr) * rev_sc) ** 2 + 2 * patched_data_norm * (1 - lc_arr) * rev_sc) * inverse_sq_dy # assume avg invs sq dy
                 # #patched_data_norm ** 2 out of the equation
@@ -481,25 +441,87 @@ def gpu_residuals_cauchy_sim(patched_flux, patched_flux_pow, folded_patched_flux
                 # target_depth * ((lc_pow ** 2 * target_depth) + 2 * patched_data_norm * lc_arr_norm)
                 # cauchy inequality
                 # 2 * target_depth_pow * sqrt(sum(patched_data_norm ** 2) * sum(lc_arr_norm** 2)  )
+                flux_lc_arr_mult = patched_flux_pow_signed_sum * lc_arr_pow_signed[y, duration_in_samples - 1]
+                flux_lc_arr_mult = math.sqrt(flux_lc_arr_mult) if flux_lc_arr_mult > 0 else - math.sqrt(
+                    -flux_lc_arr_mult)
                 current_stat = float32(
                     fullsum[x] -
-                    (folded_patched_flux_deviation_corrected[x, duration_limit] # subtracting residuals from oot
-                     - folded_patched_flux_deviation_corrected[x, z])
+                    (folded_patched_flux_deviation_corrected[x, cumsum_right_index]  # subtracting residuals from oot
+                     - folded_patched_flux_deviation_corrected[x, cumsum_left_index])
                     # + avg_inverse_squared_patched_folded_dy * # adding intransit residuals
                     #     (patched_flux_pow_sum +
                     #      target_depth * (1 + 2 * (patched_flux_pow_sum * lc_arr_pow[y, duration_in_samples -1]) ** (1/2))
                     #     )
                     + avg_inverse_squared_patched_folded_dy * (
                             patched_flux_pow_sum +
-                            lc_arr_pow[y, duration_in_samples - 1] * target_depth * target_depth +
-                            2 * target_depth * (patched_flux_pow_sum * lc_arr_pow[y, duration_in_samples - 1]) ** (1/2))
+                            target_depth * (
+                                    lc_arr_pow[y, duration_in_samples - 1] * target_depth +
+                                    2 * flux_lc_arr_mult
+                            )
+                    )
                 )
-                if current_stat < residuals_data[x, 0]:
+                if current_stat < cuda.atomic.min(residuals_data, (x, 0), current_stat):
                     residuals_data[x, 0] = current_stat
                     residuals_data[x, 1] = y
                     residuals_data[x, 2] = 1 - target_depth
 
-@cuda.jit
+def gpu_residuals_cauchy_sim(patched_flux, patched_flux_pow, patched_flux_pow_signed, folded_patched_flux_deviation_corrected,
+                  inverse_squared_patched_folded_dy,
+                  periods_durations_in_samples, fullsum, folded_running_means, overshoots,
+                  lc_arr, lc_arr_pow, lc_arr_pow_signed, residuals_data, x, y, z):
+    #x, z, y = cuda.grid(3)
+    if x < patched_flux.shape[0] and y < periods_durations_in_samples.shape[1]:
+        duration_in_samples = periods_durations_in_samples[x][y]
+        if duration_in_samples > 0 and 0 < z < patched_flux.shape[1] - duration_in_samples - 1:
+            cumsum_left_index = z - 1
+            cumsum_right_index = cumsum_left_index + duration_in_samples
+            mean = float32(1 - ((folded_running_means[x, cumsum_right_index] -
+                    folded_running_means[x, cumsum_left_index]) / float32(duration_in_samples)))
+            xth_point = int(duration_in_samples * T0_FIT_MARGIN)
+            if xth_point < 1:
+                xth_point = 1
+            if mean > TRANSIT_DEPTH_MIN and z % xth_point == 0:
+                target_depth = mean * overshoots[y]
+                patched_flux_pow_sum = (patched_flux_pow[x, cumsum_right_index] - patched_flux_pow[x, cumsum_left_index])
+                patched_flux_pow_signed_sum = (patched_flux_pow_signed[x, cumsum_right_index] - patched_flux_pow_signed[x, cumsum_left_index])
+                avg_inverse_squared_patched_folded_dy = (inverse_squared_patched_folded_dy[x, cumsum_right_index]
+                                                         - inverse_squared_patched_folded_dy[x, cumsum_left_index]) / duration_in_samples
+                # (patched_data - 1 + (1 - lc_arr) * rev_sc) ** 2 * inverse_sq_dy
+                # (patched_data_norm ** 2 + ((1 - lc_arr) * rev_sc) ** 2 + 2 * patched_data_norm * (1 - lc_arr) * rev_sc) * inverse_sq_dy # assume avg invs sq dy
+                # #patched_data_norm ** 2 out of the equation
+                # ((1 - lc_arr) * rev_sc) ** 2 + 2 * patched_data_norm * (1 - lc_arr) * rev_sc
+                # # (1 - lc_arr) * rev_sc becomes lc_arr_norm = (1 - lc_arr) / SIGNAL_DEPTH
+                # (lc_arr_norm * target_depth) ** 2 + 2 * patched_data_norm * lc_arr_norm * target_depth
+                # target_depth * ((lc_arr_norm_pw * target_depth) + 2 * patched_data_norm * lc_arr_norm)
+
+                # target_depth * ((lc_pow ** 2 * target_depth) + 2 * patched_data_norm * lc_arr_norm)
+                # cauchy inequality
+                # 2 * target_depth_pow * sqrt(sum(patched_data_norm ** 2) * sum(lc_arr_norm** 2)  )
+                flux_lc_arr_mult = patched_flux_pow_signed_sum * lc_arr_pow_signed[y, duration_in_samples - 1]
+                flux_lc_arr_mult = math.sqrt(flux_lc_arr_mult) if flux_lc_arr_mult > 0 else - math.sqrt(
+                    -flux_lc_arr_mult)
+                current_stat = float32(
+                    fullsum[x] -
+                    (folded_patched_flux_deviation_corrected[x, cumsum_right_index] # subtracting residuals from oot
+                     - folded_patched_flux_deviation_corrected[x, cumsum_left_index])
+                    # + avg_inverse_squared_patched_folded_dy * # adding intransit residuals
+                    #     (patched_flux_pow_sum +
+                    #      target_depth * (1 + 2 * (patched_flux_pow_sum * lc_arr_pow[y, duration_in_samples -1]) ** (1/2))
+                    #     )
+                    + avg_inverse_squared_patched_folded_dy * (
+                            patched_flux_pow_sum +
+                            target_depth * (
+                                    lc_arr_pow[y, duration_in_samples - 1] * target_depth +
+                                    2 * flux_lc_arr_mult
+                            )
+                    )
+                )
+                if current_stat < residuals_data[x, 0]:
+                    #residuals_data[x, 0] = current_stat
+                    residuals_data[x, 1] = y
+                    residuals_data[x, 2] = 1 - target_depth
+
+@cuda.jit(fastmath=True)
 def gpu_residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_corrected,
                   inverse_squared_patched_folded_dy,
                   periods_durations_in_samples, fullsum, folded_running_means, overshoots,
@@ -558,3 +580,127 @@ def gpu_residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_
                     residuals_data[x, 0] = current_stat
                     residuals_data[x, 1] = y
                     residuals_data[x, 2] = 1 - target_depth
+
+@cuda.jit(fastmath=True)
+def gpu_residuals_per_period(x, patched_flux, patched_flux_pow, folded_patched_flux_deviation_corrected,
+                  inverse_squared_patched_folded_dy,
+                  periods_durations_in_samples, fullsum, folded_running_means, overshoots,
+                  lc_arr, lc_arr_pow, residuals_data):
+    z, y, d = cuda.grid(3)
+    if x < patched_flux.shape[0] and y < periods_durations_in_samples.shape[1]:
+        duration_in_samples = periods_durations_in_samples[x][y]
+        if duration_in_samples > 0 and z > 0 and z < patched_flux.shape[1] - duration_in_samples:
+            cumsum_left_index = z - 1
+            cumsum_right_index = cumsum_left_index + duration_in_samples
+            mean = 1 - ((folded_running_means[x, cumsum_right_index] -
+                         folded_running_means[x, cumsum_left_index]) / float32(duration_in_samples))
+            # xth_point = 1  # How many cadences the template shifts forward in each step
+            # if duration_in_samples > T0_FIT_MARGIN:
+            xth_point = int(duration_in_samples * T0_FIT_MARGIN)
+            if xth_point < 1:
+                xth_point = 1
+            if mean > TRANSIT_DEPTH_MIN and z % xth_point == 0:
+                target_depth = mean * overshoots[y]
+                target_depth_pow = target_depth * target_depth
+                duration_limit = z + duration_in_samples
+                current_stat = float32(fullsum[x] - \
+                                       (folded_patched_flux_deviation_corrected[
+                                            x, cumsum_right_index]  # subtracting residuals from oot
+                                        - folded_patched_flux_deviation_corrected[x, cumsum_left_index]))
+                avg_inverse_squared_patched_folded_dy = (inverse_squared_patched_folded_dy[
+                                                             x, duration_limit]  # subtracting residuals from oot
+                                                         - inverse_squared_patched_folded_dy[
+                                                             x, z]) / duration_in_samples
+                # window_stat = sum((pf + lc_arr * dep) ** 2) = sum(pf ** 2 + lcarr ** 2 * dep ** 2 + 2 * pf * lcarr * dep) =
+                # sum(pf ** 2) + sum(lcarr ** 2 * dep ** 2) + sum(2 * pdf * lcarr * dep) =
+                # sum(pf ** 2) + sum(lcarr ** 2 * dep ** 2) + 2 * dept * sum(pdf * lcarr)
+
+                # window_stat = 0
+                # for index_width in range(z, duration_limit):
+                #     window_stat = window_stat + \
+                #                   (patched_flux[x, index_width] + (lc_arr[y][index_width - z] * target_depth)) ** 2
+                # current_stat = current_stat + window_stat * avg_inverse_squared_patched_folded_dy
+
+                # window_stat = 0
+                # for index_width in range(z, duration_limit):
+                #     window_stat = window_stat + \
+                #                   patched_flux[x, index_width] ** 2 + \
+                #                   (lc_arr[y][index_width - z] * target_depth) ** 2 + \
+                #                   2 * patched_flux[x, index_width] * lc_arr[y][index_width - z] * target_depth
+                # current_stat = current_stat + window_stat * avg_inverse_squared_patched_folded_dy
+                stat1 = float32(0)
+                for index_width in range(z, duration_limit):
+                    stat1 = stat1 + patched_flux[x, index_width] * lc_arr[y, index_width - z]
+                current_stat = current_stat + avg_inverse_squared_patched_folded_dy * (
+                        (patched_flux_pow[x, duration_limit - 1] - patched_flux_pow[x, z - 1]) +
+                        lc_arr_pow[y, duration_in_samples - 1] * target_depth_pow +
+                        2 * target_depth * stat1
+                )
+                if current_stat < cuda.atomic.min(residuals_data, (x, 0), current_stat):
+                    residuals_data[x, 0] = current_stat
+                    residuals_data[x, 1] = y
+                    residuals_data[x, 2] = 1 - target_depth
+
+    def final_T0_fit(self, signal, depth, t, y, dy, period, T0_fit_margin, show_progress_bar):
+        dur = len(signal)
+        scale = tls_constants.SIGNAL_DEPTH / (1 - depth) if depth >= 0 else tls_constants.SIGNAL_DEPTH / (1 + depth)
+        signal = [1 - ((1 - value) / scale) if value <= 1 else 1 + ((value - 1) / scale) for value in signal]
+        samples_per_period = numpy.size(y)
+
+        if T0_fit_margin == 0:
+            points = samples_per_period
+        else:
+            step_factor = T0_fit_margin * dur
+            points = int(samples_per_period / step_factor)
+        if points > samples_per_period:
+            points = samples_per_period
+
+        # Create all possible T0s from the start of [t] to [t+period] in [samples] steps
+        T0_array = numpy.linspace(
+            start=numpy.min(t), stop=numpy.min(t) + period, num=points
+        )
+
+        # Avoid showing progress bar when expected runtime is short
+        if points > tls_constants.PROGRESSBAR_THRESHOLD and show_progress_bar:
+            show_progress_info = True
+        else:
+            show_progress_info = False
+
+        residuals_lowest = float("inf")
+        T0 = 0
+
+        if show_progress_info:
+            print("Searching for best T0 for period", format(period, ".5f"), "days")
+            pbar2 = tqdm(total=numpy.size(T0_array))
+        signal_ootr = numpy.ones(len(y[dur:]))
+
+        # Future speed improvement possible: Add multiprocessing. Will be slower for
+        # short data and T0_FIT_MARGIN > 0.01, but faster for large data with dense
+        # sampling (T0_FIT_MARGIN=0)
+        for Tx in T0_array:
+            phases = fold(time=t, period=period, T0=Tx)
+            sort_index = numpy.argsort(phases, kind="mergesort")  # 75% of CPU time
+            phases = phases[sort_index]
+            flux = y[sort_index]
+            dy = dy[sort_index]
+
+            # Roll so that the signal starts at index 0
+            # Numpy roll is slow, so we replace it with less elegant concatenate
+            # flux = numpy.roll(flux, roll_cadences)
+            # dy = numpy.roll(dy, roll_cadences)
+            roll_cadences = int(dur / 2) + 1
+            flux = numpy.concatenate([flux[-roll_cadences:], flux[:-roll_cadences]])
+            dy = numpy.concatenate([flux[-roll_cadences:], flux[:-roll_cadences]])
+
+            residuals_intransit = numpy.sum((flux[:dur] - signal) ** 2 / dy[:dur] ** 2)
+            residuals_ootr = numpy.sum((flux[dur:] - signal_ootr) ** 2 / dy[dur:] ** 2)
+            residuals_total = residuals_intransit + residuals_ootr
+
+            if show_progress_info:
+                pbar2.update(1)
+            if residuals_total < residuals_lowest:
+                residuals_lowest = residuals_total
+                T0 = Tx
+        if show_progress_info:
+            pbar2.close()
+        return T0
