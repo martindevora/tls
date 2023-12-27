@@ -406,10 +406,10 @@ def multiply_by_itself_position(array1, array3):
 
 
 @cuda.jit
-def gpu_residuals_cauchy(patched_flux, patched_flux_pow, patched_flux_pow_signed, folded_patched_flux_deviation_corrected,
-                  inverse_squared_patched_folded_dy,
-                  periods_durations_in_samples, fullsum, folded_running_means, overshoots,
-                  lc_arr, lc_arr_pow, lc_arr_pow_signed, residuals_data):
+def residuals_cauchy(patched_flux, patched_flux_pow, patched_flux_pow_signed, folded_patched_flux_deviation_corrected,
+                     inverse_squared_patched_folded_dy,
+                     periods_durations_in_samples, fullsum, folded_running_means, overshoots,
+                     lc_arr_pow, lc_arr_pow_signed, residuals_data):
     x, z, y = cuda.grid(3)
     if x < patched_flux.shape[0] and y < periods_durations_in_samples.shape[1]:
         duration_in_samples = periods_durations_in_samples[x][y]
@@ -522,10 +522,10 @@ def gpu_residuals_cauchy_sim(patched_flux, patched_flux_pow, patched_flux_pow_si
                     residuals_data[x, 2] = 1 - target_depth
 
 @cuda.jit(fastmath=True)
-def gpu_residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_corrected,
-                  inverse_squared_patched_folded_dy,
-                  periods_durations_in_samples, fullsum, folded_running_means, overshoots,
-                  lc_arr, lc_arr_pow, residuals_data):
+def residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_corrected,
+              inverse_squared_patched_folded_dy,
+              periods_durations_in_samples, fullsum, folded_running_means, overshoots,
+              lc_arr, lc_arr_pow, residuals_data):
     x, z, y = cuda.grid(3)
     if x < patched_flux.shape[0] and y < periods_durations_in_samples.shape[1]:
         duration_in_samples = periods_durations_in_samples[x][y]
