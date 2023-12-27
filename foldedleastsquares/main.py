@@ -377,18 +377,29 @@ class transitleastsquares(object):
                 blockspergrid = ((gpu.get_periods_len() + GPU_TPB) // GPU_TPB,
                                  (gpu.get_patched_len() + GPU_TPB) // GPU_TPB,
                                  gpu.get_durations_len())
-                gpu.gpu_residuals_cauchy[blockspergrid, (GPU_TPB, GPU_TPB, 1)]\
-                    (folded_patched_flux,
-                     cupy.cumsum(folded_patched_flux_pow, axis=1),
-                     cupy.cumsum(folded_patched_flux_pow_signed, axis=1),
-                     cupy.cumsum(folded_per_point_residuals, axis=1),
-                     cupy.cumsum(folded_inverse_squared_patched_folded_dy, axis=1),
-                     periods_durations_in_samples[partition_period_min:partition_period_max], oot_sum,
-                     folded_running_means, overshoots,
-                     standardized_lc_arr,
-                     standardized_lc_arr_pow,
-                     standardized_lc_arr_pow_signed,
-                     partition_residuals_data_gpu)
+                if self.gpu_approximate:
+                    gpu.residuals_cauchy[blockspergrid, (GPU_TPB, GPU_TPB, 1)]\
+                        (folded_patched_flux,
+                         cupy.cumsum(folded_patched_flux_pow, axis=1),
+                         cupy.cumsum(folded_patched_flux_pow_signed, axis=1),
+                         cupy.cumsum(folded_per_point_residuals, axis=1),
+                         cupy.cumsum(folded_inverse_squared_patched_folded_dy, axis=1),
+                         periods_durations_in_samples[partition_period_min:partition_period_max], oot_sum,
+                         folded_running_means, overshoots,
+                         standardized_lc_arr_pow,
+                         standardized_lc_arr_pow_signed,
+                         partition_residuals_data_gpu)
+                else:
+                    gpu.residuals[blockspergrid, (GPU_TPB, GPU_TPB, 1)] \
+                        (folded_patched_flux,
+                         cupy.cumsum(folded_patched_flux_pow, axis=1),
+                         cupy.cumsum(folded_per_point_residuals, axis=1),
+                         cupy.cumsum(folded_inverse_squared_patched_folded_dy, axis=1),
+                         periods_durations_in_samples[partition_period_min:partition_period_max], oot_sum,
+                         folded_running_means, overshoots,
+                         standardized_lc_arr,
+                         standardized_lc_arr_pow,
+                         partition_residuals_data_gpu)
                 # res_host = partition_residuals_data_gpu.copy_to_host()
                 # dur_samp_host = periods_durations_in_samples[partition_period_min:partition_period_max].copy_to_host()
                 # lc = standardized_lc_arr.get()
