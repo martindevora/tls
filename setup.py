@@ -25,14 +25,13 @@ setup(name='foldedleastsquares',
     description='An optimized transit-fitting algorithm to search for periodic features in light curves',
     long_description=long_description,
     long_description_content_type='text/markdown',
-    url='https://github.com/hippke/tls',
+    url='https://github.com/martindevora/tls',
     author='Martín Dévora Pajares',
     author_email='martin.devora.pajares@gmail.com',
     license='MIT',
     packages=setuptools.find_packages(),
     include_package_data=True,
     package_data={'': ['*.csv', '*.cfg']},
-    entry_points = {'console_scripts': ['transitleastsquares=transitleastsquares.command_line:main'],},
     install_requires=[
         'astropy<3;python_version<"3"',  # astropy 3 doesn't install in Python 2, but is req for astroquery
         'astroquery>=0.3.9',  # earlier has bug for "from astroquery.mast import Catalogs"
