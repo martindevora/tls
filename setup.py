@@ -41,7 +41,9 @@ setup(name='foldedleastsquares',
         'batman-package',
         'argparse',
         'configparser',
-        'torch==2.1.2',
-        #'cupy==12.3.0'
-        ]
+        'torch==2.1.2'
+        ],
+    extras_require = {
+        'cupy': '12.3.0'
+    }
 )
