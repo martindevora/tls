@@ -42,6 +42,6 @@ setup(name='foldedleastsquares',
         'argparse',
         'configparser',
         'torch==2.1.2',
-        'cupy==12.3.0'
+        #'cupy==12.3.0'
         ]
 )
