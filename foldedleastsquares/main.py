@@ -441,7 +441,7 @@ class transitleastsquares(object):
             test_statistic_rows = residuals_data[:, 1]
             test_statistic_depths = residuals_data[:, 2]
         total_time = time.time() - st
-        print("Total Time " + str(total_time / 60))
+        #print("Total Time " + str(total_time / 60))
         test_statistic_periods = numpy.array(test_statistic_periods)
         sort_index = numpy.argsort(test_statistic_periods)
         test_statistic_periods = test_statistic_periods[sort_index]
