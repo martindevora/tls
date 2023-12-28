@@ -13,13 +13,9 @@ try:
 except Exception as e:
     print(e)
     print("Won't be able to use GPU")
-import torch
-from numba import float32
 from numba import cuda
-from foldedleastsquares.core import foldfast
 from tqdm import tqdm
 from times import Times
-# TLS parts
 from .template_generator.tailed_transit_template_generator import TailedTransitTemplateGenerator
 from .template_generator.default_transit_template_generator import DefaultTransitTemplateGenerator
 from . import tls_constants
