@@ -8,8 +8,8 @@ import warnings
 from functools import partial
 try:
     import cupy
-    import gpu
-    from gpu import GPU_TPB
+    import foldedleastsquares.gpu
+    from foldedleastsquares.gpu import GPU_TPB
 except Exception as e:
     print(e)
     print("Won't be able to use GPU")
