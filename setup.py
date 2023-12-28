@@ -40,6 +40,8 @@ setup(name='foldedleastsquares',
         'tqdm',
         'batman-package',
         'argparse',
-        'configparser'
+        'configparser',
+        'torch==2.1.2',
+        'cupy==12.3.0'
         ]
 )
