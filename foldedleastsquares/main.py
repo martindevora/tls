@@ -15,7 +15,7 @@ except Exception as e:
     print("Won't be able to use GPU")
 from numba import cuda
 from tqdm import tqdm
-from times import Times
+from .times import Times
 from .template_generator.tailed_transit_template_generator import TailedTransitTemplateGenerator
 from .template_generator.default_transit_template_generator import DefaultTransitTemplateGenerator
 from . import tls_constants
