@@ -6,15 +6,18 @@ import numpy
 import sys
 import warnings
 from functools import partial
-import cupy
+try:
+    import cupy
+    import gpu
+    from gpu import GPU_TPB
+except Exception as e:
+    print(e)
+    print("Won't be able to use GPU")
 import torch
 from numba import float32
 from numba import cuda
-import gpu
 from foldedleastsquares.core import foldfast
 from tqdm import tqdm
-
-from gpu import foldfast, GPU_TPB, gpu_edge_effect_correction, sum_value_to_array, multiply_by_itself_position
 from times import Times
 # TLS parts
 from .template_generator.tailed_transit_template_generator import TailedTransitTemplateGenerator
@@ -93,7 +96,7 @@ class transitleastsquares(object):
             self.use_threads = 1
             warnings.warn("This TLS version supports no multithreading on Python 2")
 
-        if not self.use_gpu:
+        if not self.use_gpu or gpu.get_device_count() == 0:
             if self.use_threads == multiprocessing.cpu_count():
                 print("Using all " + str(self.use_threads) + " CPU threads")
             else:
@@ -284,22 +287,15 @@ class transitleastsquares(object):
                 times.begin_time(f"foldfast_{partition}")
                 blockspergrid = ((gpu.get_periods_len() + GPU_TPB) // GPU_TPB,
                                  (gpu.get_data_len() + GPU_TPB) // GPU_TPB)
-                foldfast[blockspergrid, (GPU_TPB, GPU_TPB)]\
+                gpu.foldfast[blockspergrid, (GPU_TPB, GPU_TPB)]\
                     (periods_f32[partition_period_min:partition_period_max], time_f32, time_folded)
                 cuda.synchronize()
                 cupy_memory_pool.free_all_blocks()
                 times.end_time(f"foldfast_{partition}")
                 times.begin_time(f"argsort_{partition}")
                 sort_indexes = cupy.argsort(time_folded, axis=1)
-                #1979 - 7013, 457 MB
-                # (7013 - 1979) / (time_folded.shape[0] * time_folded.shape[1] * 4 / 1024 / 1024)  = 11
                 cupy_memory_pool.free_all_blocks()
                 times.end_time(f"argsort_{partition}")
-                # time_folded[0].copy_to_host() 5933 18300
-                # 0.5673828,0.57714844,0.5859375,0.6044922
-                # sort_indexes[0] 5933 18300
-                # 5982,3189,11297,1674,2431,7482,13344,921
-                # 156 921 1674 2431 3189 3934 4698 5982
                 times.begin_time(f"take_along_{partition}")
                 flux_folded = cupy.take_along_axis(flux_folded, sort_indexes, axis=1)
                 cupy_memory_pool.free_all_blocks()
@@ -335,7 +331,7 @@ class transitleastsquares(object):
                 #              sq_dy,
                 #              patched_flux, folded_patched_dy,
                 #              edge, x, y)
-                gpu_edge_effect_correction[blockspergrid, (GPU_TPB, GPU_TPB)]\
+                gpu.gpu_edge_effect_correction[blockspergrid, (GPU_TPB, GPU_TPB)]\
                     (flux_folded, dy_folded, folded_per_point_residuals,
                      folded_inverse_squared_patched_folded_dy,
                      folded_patched_flux, folded_patched_dy,

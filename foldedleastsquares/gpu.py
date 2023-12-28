@@ -43,6 +43,9 @@ def print_device_info():
     print("pciBusID = %s" % str(gpu.PCI_BUS_ID))
     print("pciDeviceID = %s" % str(gpu.PCI_DEVICE_ID))
 
+def get_device_count():
+    return cupy.cuda.runtime.getDeviceCount()
+
 def change_data_len(value):
     global DATA_LEN
     DATA_LEN = value
@@ -543,14 +546,15 @@ def residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_corr
                 target_depth = mean * overshoots[y]
                 target_depth_pow = target_depth * target_depth
                 duration_limit = z + duration_in_samples
+                # oot residuals
                 current_stat = float32(fullsum[x] - \
                                        (folded_patched_flux_deviation_corrected[
-                                            x, cumsum_right_index]  # subtracting residuals from oot
+                                            x, cumsum_right_index]
                                         - folded_patched_flux_deviation_corrected[x, cumsum_left_index]))
-                avg_inverse_squared_patched_folded_dy = (inverse_squared_patched_folded_dy[
-                                                             x, duration_limit]  # subtracting residuals from oot
-                                                         - inverse_squared_patched_folded_dy[
-                                                             x, z]) / duration_in_samples
+                # average flux error within window
+                avg_inverse_squared_patched_folded_dy = (inverse_squared_patched_folded_dy[x, duration_limit]
+                                                         - inverse_squared_patched_folded_dy[x, z]) / \
+                                                        duration_in_samples
                 # window_stat = sum((pf + lc_arr * dep) ** 2) = sum(pf ** 2 + lcarr ** 2 * dep ** 2 + 2 * pf * lcarr * dep) =
                 # sum(pf ** 2) + sum(lcarr ** 2 * dep ** 2) + sum(2 * pdf * lcarr * dep) =
                 # sum(pf ** 2) + sum(lcarr ** 2 * dep ** 2) + 2 * dept * sum(pdf * lcarr)
@@ -577,7 +581,6 @@ def residuals(patched_flux, patched_flux_pow, folded_patched_flux_deviation_corr
                         2 * target_depth * stat1
                 )
                 if current_stat < cuda.atomic.min(residuals_data, (x, 0), current_stat):
-                    residuals_data[x, 0] = current_stat
                     residuals_data[x, 1] = y
                     residuals_data[x, 2] = 1 - target_depth
 
