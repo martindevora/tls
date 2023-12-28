@@ -3,7 +3,6 @@ import numpy
 import warnings
 import multiprocessing
 
-from gpu import GPU_TPB
 from .template_generator.transit_template_generator import TransitTemplateGenerator
 from .helpers import cleaned_array, impact_to_inclination
 from . import tls_constants
