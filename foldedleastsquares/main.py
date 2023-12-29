@@ -91,8 +91,8 @@ class transitleastsquares(object):
         if sys.version_info[0] < 3:
             self.use_threads = 1
             warnings.warn("This TLS version supports no multithreading on Python 2")
-
-        if not self.use_gpu or gpu.get_device_count() == 0:
+        use_cpu = not self.use_gpu or gpu.get_device_count() == 0
+        if use_cpu:
             if self.use_threads == multiprocessing.cpu_count():
                 print("Using all " + str(self.use_threads) + " CPU threads")
             else:
@@ -125,7 +125,7 @@ class transitleastsquares(object):
         test_statistic_rows = []
         test_statistic_depths = []
         st = time.time()
-        if self.use_threads > 1 and not self.use_gpu:  # Run multi-core search
+        if self.use_threads > 1 and use_cpu:  # Run multi-core search
             pool = multiprocessing.Pool(processes=self.use_threads)
             params = partial(
                 search_period,
@@ -150,7 +150,7 @@ class transitleastsquares(object):
                 if self.show_progress_bar:
                     pbar.update(1)
             pool.close()
-        elif not self.use_gpu:
+        elif use_cpu:
             for period in periods:
                 data = search_period(
                     transit_template_generator,
