@@ -8,7 +8,7 @@ import warnings
 from functools import partial
 try:
     import cupy
-    import foldedleastsquares.gpu
+    import foldedleastsquares.gpu as gpu
     from foldedleastsquares.gpu import GPU_TPB
 except Exception as e:
     print(e)
