@@ -91,7 +91,7 @@ class transitleastsquares(object):
         if sys.version_info[0] < 3:
             self.use_threads = 1
             warnings.warn("This TLS version supports no multithreading on Python 2")
-        use_cpu = not self.use_gpu or ('gpu' in sys.modules and gpu.get_device_count() == 0)
+        use_cpu = not self.use_gpu or 'gpu' not in sys.modules or gpu.get_device_count() == 0
         if use_cpu:
             if self.use_threads == multiprocessing.cpu_count():
                 print("Using all " + str(self.use_threads) + " CPU threads")
