@@ -165,8 +165,7 @@ class transitleastsquares(object):
                     M_star_max=self.M_star_max,
                     lc_arr=lc_arr,
                     lc_cache_overview=lc_cache_overview,
-                    T0_fit_margin=self.T0_fit_margin,
-                    use_gpu=self.use_gpu
+                    T0_fit_margin=self.T0_fit_margin
                 )
                 test_statistic_periods.append(data[0])
                 test_statistic_residuals.append(data[1])
