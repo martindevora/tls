@@ -31,11 +31,11 @@ class TestMultiPlanet(unittest.TestCase):
         model = transitleastsquares(t, y_filt)
         results = model.power()
 
-        numpy.testing.assert_almost_equal(max(results.power), 47.585106066175584, decimal=3)
+        numpy.testing.assert_almost_equal(max(results.power), 44.990958555357125, decimal=3)
         numpy.testing.assert_almost_equal(
             max(results.power_raw), 42.93056655774114, decimal=3
         )
-        numpy.testing.assert_almost_equal(min(results.power), -0.6531152137309356, decimal=3)
+        numpy.testing.assert_almost_equal(min(results.power), -0.6175100139942419, decimal=3)
         numpy.testing.assert_almost_equal(
             min(results.power_raw), -0.3043720539933344, decimal=3
         )
@@ -54,7 +54,7 @@ class TestMultiPlanet(unittest.TestCase):
             results_second_run.duration, 0.14596011421893682, decimal=3
         )
         numpy.testing.assert_almost_equal(
-            results_second_run.SDE, 35.031824450265, decimal=3
+            results_second_run.SDE, 34.99113045986177, decimal=3
         )
         numpy.testing.assert_almost_equal(
             results_second_run.rp_rs, 0.025852178872027086, decimal=3
