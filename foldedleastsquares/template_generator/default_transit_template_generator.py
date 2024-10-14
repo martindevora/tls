@@ -254,7 +254,7 @@ class DefaultTransitTemplateGenerator(TransitTemplateGenerator):
                 limb_dark=transitleastsquares.limb_dark,
             )
             intransit_folded_model = numpy.where(model_folded_model < 1.)[0]
-            if len(intransit_folded_model) > 0:
+            if len(intransit_folded_model) > 1:
                 transit_duration_in_days = period * (model_folded_phase[intransit_folded_model[-1]] -
                                                      model_folded_phase[intransit_folded_model[0]])
             # Full unfolded light curve model
