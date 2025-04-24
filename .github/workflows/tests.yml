@@ -17,16 +17,14 @@ jobs:
         os:
           - Ubuntu
         py:
-          - "3.9"
-          - "3.10"
+          - "3.13"
         toxenv:
-          - "py39"
-          - "py310"
-        exclude:
-          - py: "3.9"
-            toxenv: "py310"
-          - py: "3.10"
-            toxenv: "py39"
+          - "py313"
+#        exclude:
+#          - py: "3.9"
+#            toxenv: "py310"
+#          - py: "3.10"
+#            toxenv: "py39"
     steps:
       - name: Setup python for test ${{ matrix.py }}
         uses: actions/setup-python@v2
