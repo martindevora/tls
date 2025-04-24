@@ -2,22 +2,12 @@ import setuptools
 from setuptools import setup
 from os import path
 
-# Pull TLS version from single source of truth file
-try:  # Python 2
-    execfile(path.join("foldedleastsquares", 'version.py'))
-except:  # Python 3
-    exec(open(path.join("foldedleastsquares", 'version.py')).read())
 
+exec(open(path.join("foldedleastsquares", 'version.py')).read())
 
-# If Python3: Add "README.md" to setup. 
-# Useful for PyPI (pip install transitleastsquares). Irrelevant for users using Python2
-try:
-    
-    this_directory = path.abspath(path.dirname(__file__))
-    with open(path.join(this_directory, 'README.md'), encoding='utf-8') as f:
-        long_description = f.read()
-except:
-    long_description = ' '
+this_directory = path.abspath(path.dirname(__file__))
+with open(path.join(this_directory, 'README.md'), encoding='utf-8') as f:
+    long_description = f.read()
 
     
 setup(name='foldedleastsquares',
@@ -33,17 +23,18 @@ setup(name='foldedleastsquares',
     include_package_data=True,
     package_data={'': ['*.csv', '*.cfg']},
     install_requires=[
-        'astropy<3;python_version<"3"',  # astropy 3 doesn't install in Python 2, but is req for astroquery
-        'astroquery>=0.3.9',  # earlier has bug for "from astroquery.mast import Catalogs"
-        'numpy==1.23.5',
-        'numba==0.58.1',
+        'astropy==7.0.1',
+        'astroquery==0.4.10',
+        'numpy==2.2.5',
+        'numba==0.61.2',
+        'scipy==1.15.2',
         'tqdm',
-        'batman-package',
+        'batman-package==2.5.2',
         'argparse',
         'configparser',
-        'torch==2.1.2'
+        'torch==2.7.0'
         ],
     extras_require = {
-        'cupy': '12.3.0'
+        'cupy': '13.4.1'
     }
 )

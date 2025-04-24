@@ -46,14 +46,14 @@ class TestMultiPlanet(unittest.TestCase):
         total_cpu_time = time.time()
         results_cpu = model.power(use_threads=os.cpu_count(), show_progress_bar=False)
         total_cpu_time = time.time() - total_cpu_time
-        self.plot_results(results_cpu, t, y)
+        #self.plot_results(results_cpu, t, y)
         print("TIMES CPU: ", total_cpu_time)
         print("TIMES GPU: ", total_gpu_time)
         print("TIMES GPU APPROXIMATE: ", total_gpu_approximate_time)
         #self.assertLess(total_gpu_time, total_cpu_time)
         self.assertLess(total_gpu_approximate_time, total_cpu_time)
-        self.assertAlmostEquals(results_gpu.period, results_cpu.period, 3)
-        self.assertAlmostEquals(results_gpu_approximate.period, results_cpu.period, 3)
+        self.assertAlmostEqual(results_gpu.period, results_cpu.period, 3)
+        self.assertAlmostEqual(results_gpu_approximate.period, results_cpu.period, 3)
         numpy.testing.assert_almost_equal(max(results_cpu.power), 47.585106066175584, decimal=3)
         numpy.testing.assert_almost_equal(
             max(results_cpu.power_raw), 42.93056655774114, decimal=3
@@ -88,8 +88,8 @@ class TestMultiPlanet(unittest.TestCase):
         print("TIMES GPU APPROXIMATE: ", total_gpu_approximate_time)
         self.assertLess(total_gpu_time, total_cpu_time)
         self.assertLess(total_gpu_approximate_time, total_cpu_time)
-        self.assertAlmostEquals(results_gpu.period, results_cpu.period, 3)
-        self.assertAlmostEquals(results_gpu_approximate.period, results_cpu.period, 3)
+        self.assertAlmostEqual(results_gpu.period, results_cpu.period, 3)
+        self.assertAlmostEqual(results_gpu_approximate.period, results_cpu.period, 3)
         numpy.testing.assert_almost_equal(
             results_cpu.duration, 0.14596011421893682, decimal=3
         )
