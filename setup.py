@@ -29,7 +29,7 @@ setup(name='foldedleastsquares',
         'numba==0.61.2',
         'scipy==1.15.2',
         'tqdm',
-        'batman-package==2.5.2',
+        'batman-package==2.5.3',
         'argparse',
         'configparser',
         'torch==2.7.0'
