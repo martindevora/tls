@@ -25,7 +25,7 @@ setup(name='foldedleastsquares',
     install_requires=[
         'astropy==7.0.1',
         'astroquery==0.4.10',
-        'numpy==2.2.5',
+        'numpy==2.1.1',
         'numba==0.61.2',
         'scipy==1.15.2',
         'tqdm',
