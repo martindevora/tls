@@ -57,8 +57,6 @@ def validate_args(self, kwargs):
             warnings.warn(text)
 
     """Validate **kwargs and set to defaults where missing"""
-    self.use_gpu = kwargs.get("use_gpu", False)
-    self.gpu_approximate = kwargs.get("gpu_approximate", False)
     self.show_progress_bar = kwargs.get("show_progress_bar", True)
     self.transit_depth_min = kwargs.get(
         "transit_depth_min", tls_constants.TRANSIT_DEPTH_MIN

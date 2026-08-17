@@ -31,10 +31,6 @@ setup(name='foldedleastsquares',
         'tqdm',
         'batman-package==2.5.3',
         'argparse',
-        'configparser',
-        'torch==2.7.0'
-        ],
-    extras_require = {
-        'cupy': '13.4.1'
-    }
+        'configparser'
+        ]
 )
