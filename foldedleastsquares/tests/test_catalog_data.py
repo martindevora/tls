@@ -7,8 +7,21 @@ from foldedleastsquares import catalog_info
 import sys
 
 
+def vizier_answers():
+    """True when Vizier returns data for a known EPIC star. The test reads online catalogs, so a service that is
+    down or that answers nothing must skip it instead of failing the whole suite (and blocking a release)."""
+    try:
+        from astroquery.vizier import Vizier
+        result = Vizier(columns=["Teff"]).query_constraints(ID=204341806, catalog="IV/34/epic")
+        return result is not None and len(result) > 0
+    except Exception:
+        return False
+
+
 class TestCatalog(unittest.TestCase):
     def test(self):
+        if not vizier_answers():
+            self.skipTest("Vizier returned no data, so the online catalog pull cannot be checked")
         if sys.version_info >= (3, 0):
             print("Starting test: catalog_data...")
             (a, b), mass, mass_min, mass_max, radius, radius_min, radius_max = catalog_info(
