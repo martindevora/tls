@@ -13,6 +13,27 @@ from . import tls_constants
 from .core import search_period
 from .validate import validate_inputs, validate_args
 
+_WORKER_SEARCH_PERIOD = None
+
+# Chunks of this many periods are about 100 ms of work, which keeps the cost of sending them negligible while the
+# periods are still balanced between workers.
+MAX_PERIOD_CHUNK = 16
+MIN_CHUNKS_PER_WORKER = 16
+
+
+def period_chunk_size(n_periods, n_workers):
+    """Number of periods sent together to a worker: small enough to balance the work, 16 at most."""
+    return max(1, min(MAX_PERIOD_CHUNK, int(n_periods) // (int(n_workers) * MIN_CHUNKS_PER_WORKER)))
+
+
+def _init_worker(search_period_partial):
+    global _WORKER_SEARCH_PERIOD
+    _WORKER_SEARCH_PERIOD = search_period_partial
+
+
+def _search_period_in_worker(period):
+    return _WORKER_SEARCH_PERIOD(period)
+
 
 class transitleastsquares(object):
     """Compute the transit least squares of limb-darkened transit models."""
@@ -89,7 +110,6 @@ class transitleastsquares(object):
         test_statistic_depths = []
         st = time.time()
         if self.use_threads > 1:
-            pool = multiprocessing.Pool(processes=self.use_threads)
             params = partial(
                 search_period,
                 transit_template_generator,
@@ -105,7 +125,11 @@ class transitleastsquares(object):
                 lc_cache_overview=lc_cache_overview,
                 T0_fit_margin=self.T0_fit_margin,
             )
-            for data in pool.imap_unordered(params, periods):
+            # The light curve and the template cache are the same for every period, so each worker receives them
+            # once when it starts instead of with every task. The periods are sent in chunks.
+            pool = multiprocessing.Pool(processes=self.use_threads, initializer=_init_worker, initargs=(params,))
+            chunk = period_chunk_size(len(periods), self.use_threads)
+            for data in pool.imap_unordered(_search_period_in_worker, periods, chunksize=chunk):
                 test_statistic_periods.append(data[0])
                 test_statistic_residuals.append(data[1])
                 test_statistic_rows.append(data[2])
@@ -113,6 +137,7 @@ class transitleastsquares(object):
                 if self.show_progress_bar:
                     pbar.update(1)
             pool.close()
+            pool.join()
         else:
             for period in periods:
                 data = search_period(
