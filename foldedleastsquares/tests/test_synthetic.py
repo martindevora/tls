@@ -7,6 +7,10 @@ from foldedleastsquares import transitleastsquares
 
 import unittest
 
+import pytest
+
+pytestmark = pytest.mark.integration
+
 class TestSynthetic(unittest.TestCase):
     def test(self):
         print("Starting test: synthetic...", end="")

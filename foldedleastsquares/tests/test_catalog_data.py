@@ -2,6 +2,10 @@ from __future__ import division, print_function
 
 import unittest
 
+import pytest
+
+pytestmark = pytest.mark.network
+
 import numpy
 from foldedleastsquares import catalog_info
 import sys

@@ -10,6 +10,19 @@ The versioning scheme is: major.minor.revision
 :revision: Will be increased for backwards-compatible bug fixes and very minor added functionality. Will not always be documented in this changelog.
 
 
+Unreleased
+------------------------------------
+
+This fork (``foldedleastsquares``, https://github.com/martindevora/tls) has been released as 1.1.x without entries here; the changes of the
+versions since 1.0.23 are in the commit history. What this section records starts with the work on the tests and the documents.
+
+:Changed: ``tox`` has the stages ``py311-gha`` (offline and not slow: what the CI runs on every pull request), ``py311-local`` (the network and slow tests: what ``release.sh`` runs together with ``gha``) and ``py311-nightly``. The tests carry the markers ``unit``, ``integration``, ``e2e``, ``smoke``, ``regression``, ``perf`` (what they check) and ``network``, ``slow`` (what they need); see ``docs/TESTING.md``.
+:Changed: The default ``use_threads`` of a search is ``multiprocessing.cpu_count()``, which ignores the CPU affinity and the limits of a container: a search that is given no number of processes starts as many as the machine has cores. The tests no longer depend on it (``conftest.py``); the behaviour of the package is unchanged.
+:Fixed: The documents described the original package: ``pip install transitleastsquares``, ``from transitleastsquares import ...``, a ``transitleastsquares`` command that this package does not install, a ``period_grid`` function that is now ``DefaultTransitTemplateGenerator.period_grid``, a grid of 32172 periods (it is 48257) and an oversampling of 2 (it is 3). ``foldedleastsquares/tests/test_docs.py`` fails when a document shows an import, a command, an option or a number that the package does not have.
+:Fixed: The CI of the repository ran for the branch ``main`` and the default branch is ``master``, so it never ran. It runs on ``master`` and ``main``, and checks the built package (``tools/verify_package.sh``).
+:Added: ``tools/verify_package.sh`` (builds the wheel, installs it in a clean environment, runs a search with it) and ``tools/verify_release.sh VERSION`` (the same from PyPI in a clean container).
+
+
 Version 1.0.23 (12 March 2019)
 ------------------------------------
 

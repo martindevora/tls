@@ -6,6 +6,10 @@ from foldedleastsquares import transitleastsquares
 
 import unittest
 
+import pytest
+
+pytestmark = pytest.mark.integration
+
 class TestUncertainties(unittest.TestCase):
     def test(self):
         print("Starting test: uncertainties...", end="")

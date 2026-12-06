@@ -46,6 +46,11 @@ else
   echo "Skipping tests (use --tests to run them)."
 fi
 
+if [[ "${run_tests}" == true && -f tools/verify_package.sh ]]; then
+  # what the tests of the source tree cannot see: a file missing from the package, an import that only works from the checkout
+  bash tools/verify_package.sh python || { echo "The built package does not install or run; release aborted." >&2; exit 1; }
+fi
+
 git pull
 sed -i '1s/.*/TLS_VERSIONING = "'${git_tag}'"/' foldedleastsquares/version.py
 git add foldedleastsquares/version.py

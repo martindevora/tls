@@ -6,6 +6,10 @@ from foldedleastsquares import transitleastsquares
 
 import unittest
 
+import pytest
+
+pytestmark = pytest.mark.integration
+
 class TestTransitDepthMin(unittest.TestCase):
     def test(self):
         print("Starting test: transit_depth_min...", end="")

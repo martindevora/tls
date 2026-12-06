@@ -1,7 +1,7 @@
 Command line interface
 =========================
 
-This describes the command line interface to TLS. After installation, you can call it from the command line.
+This describes the command line interface to TLS. After installation, you can call it from the command line as a module (the package does not install a ``transitleastsquares`` command).
 
 Usage
 ------------------------
@@ -9,19 +9,33 @@ Usage
 Syntax:
 ::
 
-    transitleastsquares [-h] [-o OUTPUT] [-c CONFIG] lightcurve
+    python -m foldedleastsquares.command_line [-h] [-o OUTPUT] [-c CONFIG] lightcurve
+
+The light curve is a text file with the values separated by commas and one row per point: time, flux and, optionally, the uncertainty
+of the flux. ``--output`` is a directory that must exist; the command writes ``<lightcurve>_statistics.csv`` (SDE, period, depth, ...)
+and ``<lightcurve>_power.csv`` (the periodogram) into it, or next to the light curve if it is not given.
 
 Minimum example:
 ::
 
-    transitleastsquares test_data.csv
+    python -m foldedleastsquares.command_line test_data.csv
 
-
-Maximum example:
+Writing the results into an existing directory:
 ::
 
-    transitleastsquares test_data.csv --config=tls_config.cfg --output=results.csv
+    python -m foldedleastsquares.command_line test_data.csv --output=results
 
+.. warning::
+
+   **Known issue: ``--config`` does not work.** The configuration file is rejected and the search runs with its default values (the message
+   ``Using default values because of broken or missing configuration file`` says so). The ``delimiter`` of the ``[File]`` section is read as
+   an integer, which ``,`` is not, and a valid value would then fail because the program reads ``args.delimiter``, which does not exist.
+   Use the Python interface to search with other values.
+
+.. warning::
+
+   Without ``use_threads`` the search starts ``multiprocessing.cpu_count()`` processes, which ignores the CPU affinity and the limits of a
+   container (the command prints ``Using all N CPU threads``). The command line has no option to change it.
 
 .. note::
 
@@ -30,6 +44,10 @@ Maximum example:
 
 Config file
 ------------------------
+
+.. warning::
+
+   The command currently rejects this file (see the known issue above): the search runs with its default values.
 
 Syntax:
 
@@ -63,6 +81,6 @@ Syntax:
 Output
 ------------------------
 
-After a successful TLS run, 2 files are generated:
+After a successful TLS run, 2 files are generated, in the directory given with ``--output`` or next to the light curve:
 :statistics:  ``lightcurve filename + _statistics.csv``
 :SDE-ogram: ``lightcurve filename + _power.csv``
