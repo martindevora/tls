@@ -7,6 +7,10 @@ import pkg_resources
 
 import unittest
 
+import pytest
+
+pytestmark = pytest.mark.integration
+
 class TestMultiPlanet(unittest.TestCase):
     def loadfile(self, filename):
         filename = TestMultiPlanet.get_path(filename)

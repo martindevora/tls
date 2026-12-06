@@ -175,14 +175,14 @@ where :math:`M` and :math:`R` are the stellar mass and radius, :math:`G` is the 
 
 .. math:: f_{\rm max}=\frac{1}{2 \pi} \sqrt{\frac{GM}{(3R)^3}}; f_{\rm min}=2/S
 
-.. function:: period_grid(parameters)
+.. function:: DefaultTransitTemplateGenerator.period_grid(parameters)
 
 :R_star: Stellar radius (in units of solar radii)
 :M_star: Stellar mass (in units of solar masses)
 :time_span: Duration of time series (in units of days)
 :period_min:  Minimum trial period (in units of days). Optional.
 :period_max: Maximum trial period (in units of days). Optional.
-:oversampling_factor: Default: 2. Optional.
+:oversampling_factor: Default: 3. Optional.
 
     Returns: a 1D array of float values representing a grid of trial periods in units of days.
 
@@ -190,14 +190,14 @@ Example usage:
 
 ::
 
-    from transitleastsquares import period_grid
-    periods = period_grid(R_star=1, M_star=1, time_span=400)
+    from foldedleastsquares import DefaultTransitTemplateGenerator
+    periods = DefaultTransitTemplateGenerator().period_grid(R_star=1, M_star=1, time_span=400)
 
-returns a period grid with 32172 values:
+returns a period grid with 48257 values:
 
 ::
 
-    [200, 199.889, 199.779, ..., 0.601, 0.601, 0.601]
+    [200, 199.926, 199.853, ..., 0.601, 0.601, 0.601]
 
 .. note::
     TLS calls this function automatically to derive its period grid. Calling this function separately can be useful to employ a classical BLS search, e.g., using the astroPy BLS function.
@@ -323,7 +323,7 @@ Example usage:
 
 ::
 
-    from transitleastsquares import cleaned_array
+    from foldedleastsquares import cleaned_array
     dirty_array = numpy.ones(10, dtype=object)
     time_array = numpy.linspace(1, 10, 10)
     dy_array = numpy.ones(10, dtype=object)
@@ -373,7 +373,7 @@ Example usage:
 
 ::
 
-    from transitleastsquares import resample
+    from foldedleastsquares import resample
     time_new, flux_new = resample(time, flux, factor=3.0)
 
 .. note::

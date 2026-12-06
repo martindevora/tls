@@ -7,3 +7,9 @@
 *.vscode
 *.pyc
 __pycache__
+.tox/
+*.egg-info/
+build/
+dist/
+tests.log
+.pytest_cache/

@@ -1,8 +1,8 @@
 ![Logo](https://raw.githubusercontent.com/hippke/tls/master/docs/source/logo.png)
 ### An optimized transit-fitting algorithm to search for periodic transits of small planets
 [![Image](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/hippke/tls/blob/master/LICENSE)
-[![Image](https://img.shields.io/badge/Python-2.7%20%26%203.5%2B-blue.svg)](https://pypi.org/project/transitleastsquares/)
-[![Image](https://img.shields.io/badge/pip%20install-transitleastsquares-blue.svg)](https://pypi.org/project/transitleastsquares/)
+[![Image](https://img.shields.io/badge/Python-3.11-blue.svg)](https://pypi.org/project/foldedleastsquares/)
+[![Image](https://img.shields.io/badge/pip%20install-foldedleastsquares-blue.svg)](https://pypi.org/project/foldedleastsquares/)
 [![Image](https://img.shields.io/badge/documentation-%E2%9C%93-blue.svg)](https://transitleastsquares.readthedocs.io/en/latest/index.html)
 [![Image](https://img.shields.io/badge/tutorials-%E2%9C%93-blue.svg)](https://github.com/hippke/tls/tree/master/tutorials)
 [![Image](https://img.shields.io/badge/arXiv-1901.02015-blue.svg)](https://arxiv.org/abs/1901.02015)
@@ -16,18 +16,18 @@ We present a new method to detect planetary transits from time-series photometry
 
 ## Installation
 
-TLS can be installed conveniently using: `pip install transitleastsquares`
+This fork of TLS is published as `foldedleastsquares` (the class is still `transitleastsquares`). It can be installed conveniently using: `pip install foldedleastsquares`
 
-If you have multiple versions of Python and pip on your machine, try: `pip3 install transitleastsquares`
+If you have multiple versions of Python and pip on your machine, try: `pip3 install foldedleastsquares`
 
 The latest version can be pulled from github::
 ```
-git clone https://github.com/hippke/tls.git
+git clone https://github.com/martindevora/tls.git
 cd tls
-python setup.py install
+pip install .
 ```
 
-If the command `python` does not point to Python 3 on your machine, you can try to replace the last line with `python3 setup.py install`. If you don't have `git` on your machine, you can find installation instructions [here](https://git-scm.com/book/en/v2/Getting-Started-Installing-Git). TLS also runs on Python 2, but without multi-threading.
+If the command `python` does not point to Python 3 on your machine, you can try `python3 -m pip install .`. If you don't have `git` on your machine, you can find installation instructions [here](https://git-scm.com/book/en/v2/Getting-Started-Installing-Git). TLS also runs on Python 2, but without multi-threading.
 
 
 Dependencies:

@@ -41,3 +41,10 @@ implementing features, refactoring code, porting to a different language).
 
 Please adhere to the coding conventions used throughout a project (indentation,
 accurate comments, etc.) and any other requirements (such as test coverage).
+
+
+## Tests and documents
+
+- The tests and their stages (pull request, merge, night, release) are described in [docs/TESTING.md](docs/TESTING.md); `tox -e py311-gha` is what the CI runs on a pull request.
+- **Every pull request updates the documentation it touches, everywhere, in the same pull request** (README, `docs/source`, `AGENTS.md`, the changelog under *Unreleased*, docstrings).
+  The template of the pull request has a `Docs` section. See [AGENTS.md](AGENTS.md).

@@ -4,6 +4,10 @@ from foldedleastsquares import transitleastsquares
 
 import unittest
 
+import pytest
+
+pytestmark = pytest.mark.integration
+
 class TestValidation(unittest.TestCase):
     def test(self):
 

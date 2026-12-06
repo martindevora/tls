@@ -8,6 +8,10 @@ from foldedleastsquares import transitleastsquares
 
 import unittest
 
+import pytest
+
+pytestmark = pytest.mark.integration
+
 class TestStatsGap(unittest.TestCase):
     def test(self):
         print("Starting test: Gap in test statistic...", end="")

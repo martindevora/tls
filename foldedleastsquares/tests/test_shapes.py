@@ -2,6 +2,10 @@ from __future__ import division, print_function
 
 import unittest
 
+import pytest
+
+pytestmark = [pytest.mark.integration, pytest.mark.slow]
+
 import numpy
 import scipy.signal
 from foldedleastsquares import transitleastsquares

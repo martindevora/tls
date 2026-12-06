@@ -1,6 +1,8 @@
 from __future__ import division, print_function
 import unittest
 
+import pytest
+
 import numpy
 
 from foldedleastsquares import transitleastsquares
@@ -23,6 +25,7 @@ class TestPool(unittest.TestCase):
             R_star=1.0, R_star_min=0.9, R_star_max=1.1, M_star=1.0, M_star_min=0.9, M_star_max=1.1,
             u=(0.4, 0.3), oversampling_factor=2, duration_grid_step=1.1)
 
+    @pytest.mark.integration
     def test_workers_give_the_same_result_as_one_process(self):
         serial = self._power(1)
         for workers in (2, 3):

@@ -1,11 +1,12 @@
-name: LcBuilder tests
+name: TLS tests
 
+# The pull request gate: the offline and not slow tests (tox env py311-gha, see docs/TESTING.md) and the check of the built package.
+# The tests that need the network run in nightly.yml and in release.sh, not here.
 on:
   push:
-    branches: [ main ]
+    branches: [ master, main ]
   pull_request:
-    # The branches below must be a subset of the branches above
-    branches: [ main ]
+    branches: [ master, main ]
 
 jobs:
   test:
@@ -19,27 +20,25 @@ jobs:
         py:
           - "3.11"
         toxenv:
-          - "py311"
-#        exclude:
-#          - py: "3.9"
-#            toxenv: "py310"
-#          - py: "3.10"
-#            toxenv: "py39"
+          - "py311-gha"
     steps:
       - name: Setup python for test ${{ matrix.py }}
-        uses: actions/setup-python@v2
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.py }}
-      - uses: actions/checkout@v2
-        with:
-          submodules: recursive
+      - uses: actions/checkout@v4
       - name: Install tox
         run: python -m pip install tox
       - name: Run test suite
         run: tox -vv -e "${{ matrix.toxenv }}"
-      - name: Upload test logs
-        if: always()
-        uses: actions/upload-artifact@v4
+
+  package:
+    name: the built package installs and runs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
         with:
-          name: test-logs-${{ matrix.py }}
-          path: foldedleastsquares/tests/pytest_output.log
+          python-version: "3.11"
+      - uses: actions/checkout@v4
+      - name: Build, install in a clean environment and check
+        run: bash tools/verify_package.sh python
