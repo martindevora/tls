@@ -99,6 +99,10 @@ gate of `release.sh`. After the release, `tools/verify_release.sh VERSION`.
 - `command_line.py` parses the arguments when it is imported, so it cannot be imported as a library module.
 - **`--config` of the command line does not work** (found on 2026-12-06 by running the documented examples): `int(config["File"]["delimiter"])` raises for `,`, the broad `except` falls back to the defaults, and a valid delimiter would then hit `args.delimiter`, which the parser never defines. `--output` is a directory (`os.path.join(args.output, <lightcurve> + "_statistics.csv")`), not a file name. Not fixed: production code was out of the scope of the pull request that found it.
 
+- **The weights of `final_T0_fit` are not the uncertainties** (found on 2026-12-08, inherited from `hippke/tls`): a point is weighted by
+  the inverse square of the flux `int(duration / 2) + 1` positions before it, so in practice the fit is unweighted and ignores
+  `dy`. Kept as it is (`core._best_t0_trial`) so that results do not change; fixing it needs its own validation.
+
 ## Documentation goes in the same pull request
 
 **Every pull request updates the documentation that its change touches, everywhere it is written, in that same pull request**:

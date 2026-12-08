@@ -5,8 +5,7 @@ from .. import tls_constants
 from ..grid import T14
 from ..interpolation import interp1d
 from .transit_template_generator import TransitTemplateGenerator
-from tqdm import tqdm
-from ..core import fold
+from ..core import fold, best_t0
 from ..results import transitleastsquaresresults
 from ..stats import count_stats, snr_stats, model_lightcurve, calculate_stretch, \
     calculate_fill_factor, calculate_transit_duration_in_days, all_transit_times, spectra, intransit_stats, FAP, \
@@ -86,50 +85,7 @@ class DefaultTransitTemplateGenerator(TransitTemplateGenerator):
             start=numpy.min(t), stop=numpy.min(t) + period, num=points
         )
 
-        # Avoid showing progress bar when expected runtime is short
-        if points > tls_constants.PROGRESSBAR_THRESHOLD and show_progress_bar:
-            show_progress_info = True
-        else:
-            show_progress_info = False
-
-        residuals_lowest = float("inf")
-        T0 = 0
-
-        if show_progress_info:
-            print("Searching for best T0 for period", format(period, ".5f"), "days")
-            pbar2 = tqdm(total=numpy.size(T0_array))
-        signal_ootr = numpy.ones(len(y[dur:]))
-
-        # Future speed improvement possible: Add multiprocessing. Will be slower for
-        # short data and T0_FIT_MARGIN > 0.01, but faster for large data with dense
-        # sampling (T0_FIT_MARGIN=0)
-        for Tx in T0_array:
-            phases = fold(time=t, period=period, T0=Tx)
-            sort_index = numpy.argsort(phases, kind="mergesort")  # 75% of CPU time
-            phases = phases[sort_index]
-            flux = y[sort_index]
-            dy = dy[sort_index]
-
-            # Roll so that the signal starts at index 0
-            # Numpy roll is slow, so we replace it with less elegant concatenate
-            # flux = numpy.roll(flux, roll_cadences)
-            # dy = numpy.roll(dy, roll_cadences)
-            roll_cadences = int(dur / 2) + 1
-            flux = numpy.concatenate([flux[-roll_cadences:], flux[:-roll_cadences]])
-            dy = numpy.concatenate([flux[-roll_cadences:], flux[:-roll_cadences]])
-
-            residuals_intransit = numpy.sum((flux[:dur] - signal) ** 2 / dy[:dur] ** 2)
-            residuals_ootr = numpy.sum((flux[dur:] - signal_ootr) ** 2 / dy[dur:] ** 2)
-            residuals_total = residuals_intransit + residuals_ootr
-
-            if show_progress_info:
-                pbar2.update(1)
-            if residuals_total < residuals_lowest:
-                residuals_lowest = residuals_total
-                T0 = Tx
-        if show_progress_info:
-            pbar2.close()
-        return T0
+        return best_t0(t, y, period, signal, T0_array)
 
     def transit_mask(self, t, period, duration, T0):
         # Works with numba, but is not faster

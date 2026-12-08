@@ -1,4 +1,5 @@
 from __future__ import division, print_function
+import numba
 import numpy
 from os import path
 from . import tls_constants
@@ -68,11 +69,18 @@ def rp_rs_from_depth(depth, law, params):
 
 
 def pink_noise(data, width):
-    std = 0
     datapoints = len(data) - width + 1
+    if width < 1 or datapoints < 1:
+        return numpy.nan
+    return _mean_window_std(numpy.ascontiguousarray(data, dtype=numpy.float64), int(width), datapoints) / width ** 0.5
+
+
+@numba.jit(nopython=True)
+def _mean_window_std(data, width, datapoints):
+    total = 0.0
     for i in range(datapoints):
-        std += numpy.std(data[i : i + width]) / width ** 0.5
-    return std / datapoints
+        total += numpy.std(data[i : i + width])
+    return total / datapoints
 
 
 def period_uncertainty(periods, power):

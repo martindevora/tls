@@ -180,3 +180,45 @@ def search_period(
             best_depth = this_depth
 
     return [period, summed_residual_in_rows, best_row, best_depth]
+
+
+@numba.jit(nopython=True)
+def _best_t0_trial(starts, flux, signal, roll_cadences):
+    """Index of the trial of ``final_T0_fit`` with the lowest residuals.
+
+    ``flux`` is the light curve sorted by phase once. Folding to another T0 only rotates that order, so each trial is given
+    by the position where it starts and only differs from a flat line in the points under the signal.
+
+    The weight of a point is the inverse square of the flux ``roll_cadences`` positions before it, not of its uncertainty:
+    that is what ``final_T0_fit`` has always done (as the original TLS), and it is kept so that results do not change.
+    """
+    size = flux.size
+    weights = numpy.empty(size)
+    flat = 0.0
+    for m in range(size):
+        weights[m] = 1.0 / flux[(m - roll_cadences) % size] ** 2
+        flat += (flux[m] - 1.0) ** 2 * weights[m]
+    best_trial = -1
+    lowest = numpy.inf
+    for trial in range(starts.size):
+        residuals = flat
+        for j in range(signal.size):
+            m = (starts[trial] - roll_cadences + j) % size
+            residuals += ((flux[m] - signal[j]) ** 2 - (flux[m] - 1.0) ** 2) * weights[m]
+        if residuals < lowest:
+            lowest = residuals
+            best_trial = trial
+    return best_trial
+
+
+def best_t0(t, y, period, signal, T0_array):
+    """The value of ``T0_array`` at whose phase fold the scaled transit ``signal`` fits ``y`` best."""
+    reference = numpy.min(t)
+    phases = (t - reference) / period - numpy.floor((t - reference) / period)
+    order = numpy.argsort(phases, kind="mergesort")
+    starts = numpy.searchsorted(phases[order], (T0_array - reference) / period, side="left") % len(y)
+    # A trial one period after the first one is the same fold
+    starts[numpy.isclose(T0_array - reference, period, rtol=0, atol=1e-9)] = 0
+    trial = _best_t0_trial(starts, numpy.ascontiguousarray(y[order], dtype=numpy.float64),
+                           numpy.ascontiguousarray(signal, dtype=numpy.float64), int(len(signal) / 2) + 1)
+    return T0_array[trial] if trial >= 0 else 0
