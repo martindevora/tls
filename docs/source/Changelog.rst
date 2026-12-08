@@ -22,6 +22,7 @@ versions since 1.0.23 are in the commit history. What this section records start
 :Fixed: The CI of the repository ran for the branch ``main`` and the default branch is ``master``, so it never ran. It runs on ``master`` and ``main``, and checks the built package (``tools/verify_package.sh``).
 :Changed: The work after the search of the periods is much faster, with the same results: the fit of the final ``T0`` sorts the light curve once instead of once for every trial epoch, the pink noise is compiled and ``cleaned_array`` is vectorised. On synthetic light curves of 19000 to 76000 points the CPU time of everything after the period scan fell about 18 times (one machine, best of 3). It matters most for long light curves and when the scan is done on a GPU.
 :Changed: ``pink_noise`` returns NaN when the data have no complete window (``snr_stats`` already used NaN when it failed).
+:Fixed: ``release.sh`` checks the built package with the Python 3.11 of the tests instead of the base Python of conda, for which the pinned ``numpy`` has no binary.
 :Added: ``tools/verify_package.sh`` (builds the wheel, installs it in a clean environment, runs a search with it) and ``tools/verify_release.sh VERSION`` (the same from PyPI in a clean container).
 
 

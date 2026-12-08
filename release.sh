@@ -47,8 +47,9 @@ else
 fi
 
 if [[ "${run_tests}" == true && -f tools/verify_package.sh ]]; then
+  # With the Python of the tests: the base one of conda may be newer than the pinned dependencies have binaries for
   # what the tests of the source tree cannot see: a file missing from the package, an import that only works from the checkout
-  bash tools/verify_package.sh python || { echo "The built package does not install or run; release aborted." >&2; exit 1; }
+  bash tools/verify_package.sh "$PWD/.tox/py311-gha/bin/python" || { echo "The built package does not install or run; release aborted." >&2; exit 1; }
 fi
 
 git pull
